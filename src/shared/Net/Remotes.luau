@@ -10,9 +10,16 @@ export type RemoteName =
 	| "StateDelta"
 	| "SalvageCast"
 	| "SalvageComplete"
-	| "GalleryAction"
-	| "WeatherUpdate"
+	| "SalvageResult"
 	| "HoldRelicRequest"
+	| "ShopAction"
+	| "GalleryAction"
+	| "GallerySync"
+	| "WeatherUpdate"
+	| "MonetizationAction"
+	| "RetentionAction"
+	| "TradeAction"
+	| "TradeUpdate"
 	| "SystemBroadcast"
 	| "FeedbackCue"
 	| "AdminCommand"
@@ -22,9 +29,16 @@ local REMOTE_NAMES: { RemoteName } = {
 	"StateDelta",
 	"SalvageCast",
 	"SalvageComplete",
-	"GalleryAction",
-	"WeatherUpdate",
+	"SalvageResult",
 	"HoldRelicRequest",
+	"ShopAction",
+	"GalleryAction",
+	"GallerySync",
+	"WeatherUpdate",
+	"MonetizationAction",
+	"RetentionAction",
+	"TradeAction",
+	"TradeUpdate",
 	"SystemBroadcast",
 	"FeedbackCue",
 	"AdminCommand",

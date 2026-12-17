@@ -3,13 +3,7 @@
 export type RelicOrigin = "Gameplay" | "Paid"
 export type CurrencyKind = "Coins" | "Pearls"
 export type BroadcastCategory = "MythicCatch" | "GlobalWeather" | "ServerBoost" | "System"
-export type FeedbackKind =
-	"Cast"
-	| "CatchCommon"
-	| "CatchRare"
-	| "CatchMythic"
-	| "Purchase"
-	| "Error"
+export type FeedbackKind = "Cast" | "CatchCommon" | "CatchRare" | "CatchMythic" | "Purchase" | "Error"
 
 export type RelicInstance = {
 	Guid: string,
@@ -80,14 +74,20 @@ export type PlayerProfile = {
 		GiftedPasses: { [string]: boolean },
 		ProcessedReceipts: { [string]: number },
 		Flags: { [string]: boolean },
+		ForeverPackStep: number,
+		ForeverPackDay: number,
 	},
 	Retention: {
 		LoginStreak: number,
 		LastLoginDay: number,
+		LastDailyClaimDay: number,
+		LastGroupClaimDay: number,
+		LastVipClaimDay: number,
 		RedeemedCodes: { [string]: boolean },
 		AttributedSource: string?, -- Código de campanha/criador de entrada (sem PII)
 		SeasonId: number,
 		SeasonXP: number,
+		PremiumSeasons: { [string]: boolean },
 		ClaimedFreeTiers: { [string]: boolean },
 		ClaimedPremiumTiers: { [string]: boolean },
 	},

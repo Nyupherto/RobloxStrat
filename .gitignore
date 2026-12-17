@@ -35,6 +35,8 @@ Packages/
 ServerPackages/
 DevPackages/
 sourcemap.json
+*.rbxl
+*.rbxlx
 *.rbxl.lock
 *.rbxlx.lock
 *.rbxl~

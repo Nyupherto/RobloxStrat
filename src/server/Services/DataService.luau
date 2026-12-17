@@ -55,14 +55,20 @@ local function createDefaultProfile(): PlayerProfile
 			GiftedPasses = {},
 			ProcessedReceipts = {},
 			Flags = {},
+			ForeverPackStep = 1,
+			ForeverPackDay = math.floor(os.time() / 86400),
 		},
 		Retention = {
 			LoginStreak = 1,
 			LastLoginDay = math.floor(os.time() / 86400),
+			LastDailyClaimDay = 0,
+			LastGroupClaimDay = 0,
+			LastVipClaimDay = 0,
 			RedeemedCodes = {},
 			AttributedSource = nil,
 			SeasonId = 1,
 			SeasonXP = 0,
+			PremiumSeasons = {},
 			ClaimedFreeTiers = {},
 			ClaimedPremiumTiers = {},
 		},
@@ -70,10 +76,7 @@ local function createDefaultProfile(): PlayerProfile
 end
 
 local function isValidPositiveAmount(amount: number): boolean
-	return type(amount) == "number"
-		and amount > 0
-		and amount == amount
-		and amount ~= math.huge
+	return type(amount) == "number" and amount > 0 and amount == amount and amount ~= math.huge
 end
 
 local DataService = {}
@@ -92,7 +95,9 @@ local function tryLoadProfileStore(): ()
 			return
 		end
 	end
-	warn("[DataService] ProfileStore não encontrado em ServerPackages; usando memória local (dev).")
+	warn(
+		"[DataService] ProfileStore não encontrado em ServerPackages; usando memória local (dev)."
+	)
 end
 
 local function onPlayerAdded(player: Player): ()
@@ -275,6 +280,107 @@ function DataService.GrantGiftedPass(player: Player, passKey: string): boolean
 	data.Entitlements.GiftedPasses[passKey] = true
 	Remotes.Get("StateDelta"):FireClient(player, "Entitlements", data.Entitlements)
 	return true
+end
+
+function DataService.CountRelics(player: Player): number
+	local data = DataService.GetData(player)
+	if not data then
+		return 0
+	end
+	local count = 0
+	for _ in pairs(data.Inventory.Relics) do
+		count += 1
+	end
+	return count
+end
+
+function DataService.AddRelic(player: Player, relic: Types.RelicInstance): boolean
+	local data = DataService.GetData(player)
+	if not data then
+		return false
+	end
+	if DataService.CountRelics(player) >= data.Inventory.MaxRelics then
+		return false
+	end
+
+	data.Inventory.Relics[relic.Guid] = relic
+	data.Catalog.DiscoveredRelics[relic.RelicId] = true
+	if relic.MutationId then
+		data.Catalog.DiscoveredMutations[relic.MutationId] = true
+	end
+
+	Remotes.Get("StateDelta"):FireClient(player, "Inventory", data.Inventory)
+	Remotes.Get("StateDelta"):FireClient(player, "Catalog", data.Catalog)
+	return true
+end
+
+function DataService.RemoveRelic(player: Player, guid: string): Types.RelicInstance?
+	local data = DataService.GetData(player)
+	if not data then
+		return nil
+	end
+	local relic = data.Inventory.Relics[guid]
+	if not relic then
+		return nil
+	end
+	data.Inventory.Relics[guid] = nil
+	if data.Inventory.EquippedRelicGuid == guid then
+		data.Inventory.EquippedRelicGuid = nil
+	end
+	for slotId, placedGuid in pairs(data.Gallery.Pedestals) do
+		if placedGuid == guid then
+			data.Gallery.Pedestals[slotId] = nil
+		end
+	end
+	Remotes.Get("StateDelta"):FireClient(player, "Inventory", data.Inventory)
+	Remotes.Get("StateDelta"):FireClient(player, "Gallery", data.Gallery)
+	return relic
+end
+
+function DataService.GrantBoost(player: Player, boostId: string, durationSeconds: number): ()
+	local data = DataService.GetData(player)
+	if not data or durationSeconds <= 0 then
+		return
+	end
+	local now = os.time()
+	local currentEnd = data.ActiveBoosts[boostId] or now
+	local base = math.max(now, currentEnd)
+	data.ActiveBoosts[boostId] = base + math.floor(durationSeconds)
+	Remotes.Get("StateDelta"):FireClient(player, "ActiveBoosts", data.ActiveBoosts)
+end
+
+function DataService.HasActiveBoost(player: Player, boostId: string): boolean
+	local data = DataService.GetData(player)
+	if not data then
+		return false
+	end
+	local expiry = data.ActiveBoosts[boostId]
+	return expiry ~= nil and expiry > os.time()
+end
+
+function DataService.AddSeasonXP(player: Player, xpAmount: number): ()
+	local data = DataService.GetData(player)
+	if not data or xpAmount <= 0 then
+		return
+	end
+	data.Retention.SeasonXP += math.floor(xpAmount)
+	data.Progression.XP += math.floor(xpAmount)
+	local nextLevelXP = data.Progression.Level * 250
+	while data.Progression.XP >= nextLevelXP do
+		data.Progression.XP -= nextLevelXP
+		data.Progression.Level += 1
+		nextLevelXP = data.Progression.Level * 250
+	end
+	Remotes.Get("StateDelta"):FireClient(player, "Retention", data.Retention)
+	Remotes.Get("StateDelta"):FireClient(player, "Progression", data.Progression)
+end
+
+function DataService.SyncSection(player: Player, key: string): ()
+	local data = DataService.GetData(player)
+	if not data then
+		return
+	end
+	Remotes.Get("StateDelta"):FireClient(player, key, (data :: any)[key])
 end
 
 -- Exclusivo para testes de conta zerada (FTUE) dentro do Roblox Studio

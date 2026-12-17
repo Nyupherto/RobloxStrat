@@ -28,35 +28,36 @@ function AdminService.Init(): ()
 end
 
 function AdminService.Start(): ()
-	Remotes.Get("AdminCommand").OnServerEvent:Connect(function(player: Player, action: unknown, payload: unknown)
-		if not AdminService.IsAdmin(player) then
-			return
-		end
-		if not RateLimiter.Check(player, "AdminCommand", 0.5) then
-			return
-		end
-		if type(action) ~= "string" then
-			return
-		end
-
-		if action == "ResetSelf" then
-			-- Bloqueado automaticamente fora do Roblox Studio dentro do DataService
-			DataService.ResetProfileForDev(player)
-		elseif action == "GrantCreatorKit" then
-			-- Permite conceder VIP para micro-criadores sem custo financeiro
-			local targetUserId = if type(payload) == "number" then payload else player.UserId
-			local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-			if targetPlayer then
-				DataService.GrantGiftedPass(targetPlayer, "VIP")
-				AnnouncementService.Broadcast(
-					`[CRIADOR] {targetPlayer.DisplayName} entrou no servidor!`,
-					"System"
-				)
+	Remotes.Get("AdminCommand").OnServerEvent
+		:Connect(function(player: Player, action: unknown, payload: unknown)
+			if not AdminService.IsAdmin(player) then
+				return
 			end
-		elseif action == "TestBroadcast" then
-			AnnouncementService.BroadcastMythicCatch(player, "Coroa Abissal", "Cósmica", 142.5)
-		end
-	end)
+			if not RateLimiter.Check(player, "AdminCommand", 0.5) then
+				return
+			end
+			if type(action) ~= "string" then
+				return
+			end
+
+			if action == "ResetSelf" then
+				-- Bloqueado automaticamente fora do Roblox Studio dentro do DataService
+				DataService.ResetProfileForDev(player)
+			elseif action == "GrantCreatorKit" then
+				-- Permite conceder VIP para micro-criadores sem custo financeiro
+				local targetUserId = if type(payload) == "number" then payload else player.UserId
+				local targetPlayer = Players:GetPlayerByUserId(targetUserId)
+				if targetPlayer then
+					DataService.GrantGiftedPass(targetPlayer, "VIP")
+					AnnouncementService.Broadcast(
+						`[CRIADOR] {targetPlayer.DisplayName} entrou no servidor!`,
+						"System"
+					)
+				end
+			elseif action == "TestBroadcast" then
+				AnnouncementService.BroadcastMythicCatch(player, "Coroa Abissal", "Cósmica", 142.5)
+			end
+		end)
 end
 
 return AdminService

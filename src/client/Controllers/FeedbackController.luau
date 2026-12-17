@@ -26,7 +26,10 @@ local SOUND_IDS: { [FeedbackKind]: string } = {
 local function triggerHapticPulse(strength: number, durationSeconds: number): ()
 	local okSupported, supported = pcall(function()
 		return HapticService:IsVibrationSupported(Enum.UserInputType.Gamepad1)
-			and HapticService:IsMotorSupported(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small)
+			and HapticService:IsMotorSupported(
+				Enum.UserInputType.Gamepad1,
+				Enum.VibrationMotor.Small
+			)
 	end)
 
 	if not okSupported or not supported then

@@ -32,7 +32,9 @@ local function displayInSystemChat(payload: SystemBroadcastPayload): ()
 	end
 
 	local safeMessage = escapeRichText(payload.Message)
-	local color = if isValidHexColor(payload.ColorHex) then payload.ColorHex :: string else "#FFFFFF"
+	local color = if isValidHexColor(payload.ColorHex)
+		then payload.ColorHex :: string
+		else "#FFFFFF"
 	local formatted = `<font color="{color}"><b>{safeMessage}</b></font>`
 
 	pcall(function()
