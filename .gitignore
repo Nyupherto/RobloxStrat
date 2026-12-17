@@ -1,0 +1,52 @@
+# ==============================================================================
+# PLANEJAMENTOS, FINANÇAS E DOCUMENTOS INTERNOS (NUNCA VERSIONAR)
+# ==============================================================================
+fase_1_*.html
+fase_2_*.html
+*_ficha_tecnica*
+*_blueprint*
+*.pdf
+docs/private/
+planning/
+planejamento/
+financeiro/
+financial/
+*finance*
+*pricing*
+*revenue*
+*monetization_plan*
+*roadmap*
+
+# ==============================================================================
+# SEGREDOS E CREDENCIAIS
+# ==============================================================================
+.env
+.env.*
+*.secret
+*.key
+*.pem
+*credentials*
+*token*
+
+# ==============================================================================
+# ROBLOX STUDIO, ROJO, WALLY & FERRAMENTAS
+# ==============================================================================
+Packages/
+ServerPackages/
+DevPackages/
+sourcemap.json
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxl~
+*.rbxlx~
+*.rbxm.lock
+*.tmp
+*.log
+
+# ==============================================================================
+# SISTEMA OPERACIONAL & IDE
+# ==============================================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/settings.json
