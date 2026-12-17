@@ -9,7 +9,7 @@ local MutationsConfig = require(ReplicatedStorage.Shared.Config.MutationsConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
 type DisplayRecord = {
-	Part: BasePart,
+	Root: Instance,
 	BaseCFrame: CFrame,
 	Phase: number,
 }
@@ -21,10 +21,51 @@ local activeDisplays: { [string]: DisplayRecord } = {}
 local function clearPedestalVisual(key: string): ()
 	local record = activeDisplays[key]
 	if record then
-		if record.Part.Parent then
-			record.Part:Destroy()
+		if record.Root.Parent then
+			record.Root:Destroy()
 		end
 		activeDisplays[key] = nil
+	end
+end
+
+local function applyMutationToInstance(root: Instance, mut: MutationsConfig.MutationDef): ()
+	local targets: { BasePart } = {}
+	if root:IsA("BasePart") then
+		table.insert(targets, root)
+	end
+	for _, desc in ipairs(root:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			table.insert(targets, desc)
+		end
+	end
+
+	local mutColor = Color3.fromHex(mut.ColorHex)
+	for _, part in ipairs(targets) do
+		part.Color = mutColor
+		part.Material = mut.Material
+	end
+
+	local host = if root:IsA("Model")
+		then root.PrimaryPart or targets[1]
+		elseif root:IsA("BasePart") then root
+		else nil
+	if host then
+		local light = Instance.new("PointLight")
+		light.Color = mutColor
+		light.Range = mut.LightRange
+		light.Brightness = 2.0
+		light.Parent = host
+
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Color = ColorSequence.new(mutColor)
+		emitter.Rate = mut.ParticleRate
+		emitter.Lifetime = NumberRange.new(0.6, 1.2)
+		emitter.Speed = NumberRange.new(1.5, 3.2)
+		emitter.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.3),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		emitter.Parent = host
 	end
 end
 
@@ -50,62 +91,58 @@ local function spawnPedestalVisual(raftIndex: number, slotId: string, slotData: 
 	local relicsFolder = if assets then assets:FindFirstChild("Relics") else nil
 	local template = if relicsFolder then relicsFolder:FindFirstChild(def.Id) else nil
 
-	local displayPart: BasePart
-	if template and template:IsA("BasePart") then
-		displayPart = template:Clone()
-	else
-		displayPart = Instance.new("Part")
-		displayPart.Shape = Enum.PartType.Ball
-		displayPart.Size = Vector3.new(2, 2, 2)
-		displayPart.Color = Color3.fromHex(def.BaseColorHex)
-	end
-
-	-- Escala procedural por peso + estilo visual de Mutação (zero carga no servidor!)
 	local avgWeight = math.max(1, (def.MinKg + def.MaxKg) * 0.5)
-	local scale = math.clamp((slotData.WeightKg / avgWeight) ^ 0.35, 0.8, 1.9)
-	displayPart.Name = `Display_{slotId}`
-	displayPart.Size = displayPart.Size * scale
-	displayPart.Anchored = true
-	displayPart.CanCollide = false
+	local scale = math.clamp((slotData.WeightKg / avgWeight) ^ 0.35, 0.78, 1.75)
+
+	local displayRoot: Instance
+	local anchorPart: BasePart
+	if template and template:IsA("Model") then
+		local cloned = template:Clone()
+		cloned.Name = `Display_{slotId}`
+		cloned:ScaleTo(scale)
+		for _, d in ipairs(cloned:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+			end
+		end
+		displayRoot = cloned
+		anchorPart = (cloned.PrimaryPart or cloned:FindFirstChildWhichIsA("BasePart")) :: BasePart
+	else
+		local fallback = Instance.new("Part")
+		fallback.Name = `Display_{slotId}`
+		fallback.Shape = Enum.PartType.Ball
+		fallback.Size = Vector3.new(1.8, 1.8, 1.8) * scale
+		fallback.Color = Color3.fromHex(def.BaseColorHex)
+		fallback.Anchored = true
+		fallback.CanCollide = false
+		displayRoot = fallback
+		anchorPart = fallback
+	end
 
 	local mutName = ""
 	if slotData.MutationId then
 		local mut = MutationsConfig.ById[slotData.MutationId]
 		if mut then
 			mutName = `[{mut.Name}] `
-			displayPart.Color = Color3.fromHex(mut.ColorHex)
-			displayPart.Material = mut.Material
-
-			local light = Instance.new("PointLight")
-			light.Color = Color3.fromHex(mut.ColorHex)
-			light.Range = mut.LightRange
-			light.Brightness = 2.0
-			light.Parent = displayPart
-
-			local emitter = Instance.new("ParticleEmitter")
-			emitter.Color = ColorSequence.new(Color3.fromHex(mut.ColorHex))
-			emitter.Rate = mut.ParticleRate
-			emitter.Lifetime = NumberRange.new(0.6, 1.2)
-			emitter.Speed = NumberRange.new(1.5, 3.5)
-			emitter.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.35),
-				NumberSequenceKeypoint.new(1, 0),
-			})
-			emitter.Parent = displayPart
+			applyMutationToInstance(displayRoot, mut)
 		end
 	end
 
-	local baseCFrame = pedestal.CFrame
-		* CFrame.new(0, (pedestal.Size.Y * 0.5) + (displayPart.Size.Y * 0.5) + 0.9, 0)
-	displayPart.CFrame = baseCFrame
-	displayPart.Parent = pedestal
+	local baseCFrame = pedestal.CFrame * CFrame.new(0, 2.35 + (scale * 0.65), 0)
+	if displayRoot:IsA("Model") then
+		displayRoot:PivotTo(baseCFrame)
+	elseif displayRoot:IsA("BasePart") then
+		displayRoot.CFrame = baseCFrame
+	end
+	displayRoot.Parent = pedestal
 
-	-- Placa informativa flutuante do troféu
+	-- Placa 3D em escala real do mundo (discreta e elegante)
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(180, 42)
-	bb.StudsOffset = Vector3.new(0, displayPart.Size.Y * 0.6 + 1.5, 0)
-	bb.MaxDistance = 75
-	bb.Parent = displayPart
+	bb.Size = UDim2.fromScale(6.8, 1.9)
+	bb.StudsOffset = Vector3.new(0, 2.1 + scale * 0.5, 0)
+	bb.MaxDistance = 42
+	bb.Parent = anchorPart
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
@@ -120,7 +157,7 @@ local function spawnPedestalVisual(raftIndex: number, slotId: string, slotData: 
 	label.Parent = bb
 
 	activeDisplays[key] = {
-		Part = displayPart,
+		Root = displayRoot,
 		BaseCFrame = baseCFrame,
 		Phase = math.random() * math.pi * 2,
 	}
@@ -148,15 +185,19 @@ function GalleryVisualController.Start(): ()
 		end
 	end)
 
-	-- Flutuação e rotação suave client-side (zero custo de rede)
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		for key, rec in pairs(activeDisplays) do
-			if rec.Part.Parent then
-				local bob = math.sin(now * 2.2 + rec.Phase) * 0.28
-				rec.Part.CFrame = rec.BaseCFrame
+			if rec.Root.Parent then
+				local bob = math.sin(now * 2.2 + rec.Phase) * 0.25
+				local targetCF = rec.BaseCFrame
 					* CFrame.new(0, bob, 0)
 					* CFrame.Angles(0, now * 0.9 + rec.Phase, 0)
+				if rec.Root:IsA("Model") then
+					rec.Root:PivotTo(targetCF)
+				elseif rec.Root:IsA("BasePart") then
+					rec.Root.CFrame = targetCF
+				end
 			else
 				activeDisplays[key] = nil
 			end

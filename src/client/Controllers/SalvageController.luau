@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
@@ -23,12 +24,13 @@ local greenZoneFrame: Frame? = nil
 local markerFrame: Frame? = nil
 local progressFill: Frame? = nil
 local statusLabel: TextLabel? = nil
+local toastFrame: Frame? = nil
 local toastLabel: TextLabel? = nil
+local toastStroke: UIStroke? = nil
 
 local ftueBeam: Beam? = nil
 local ftueTargetPart: Part? = nil
 
--- Estado do Minigame 60fps
 local activeToken: string? = nil
 local isHoldingInput = false
 local barPos = 0.5
@@ -42,17 +44,19 @@ local elapsedMinigame = 0
 local minDuration = 2.8
 
 local function showToast(text: string, colorHex: string?): ()
-	if not toastLabel then
+	if not toastFrame or not toastLabel then
 		return
 	end
+	local col = if colorHex then Color3.fromHex(colorHex) else Color3.fromRGB(224, 242, 254)
 	toastLabel.Text = text
-	toastLabel.TextColor3 = if colorHex
-		then Color3.fromHex(colorHex)
-		else Color3.fromRGB(248, 250, 252)
-	toastLabel.Visible = true
-	task.delay(3.2, function()
-		if toastLabel and toastLabel.Text == text then
-			toastLabel.Visible = false
+	toastLabel.TextColor3 = col
+	if toastStroke then
+		toastStroke.Color = col
+	end
+	toastFrame.Visible = true
+	task.delay(3.4, function()
+		if toastLabel and toastLabel.Text == text and toastFrame then
+			toastFrame.Visible = false
 		end
 	end)
 end
@@ -73,13 +77,11 @@ local function updateFtueBeam(): ()
 		return
 	end
 
-	local targetPosition = Vector3.new(0, 3, -55) -- Água das Águas Rasas
+	local targetPosition = Vector3.new(0, 3.2, -45)
 	if step == 3 then
-		-- Guia até o Balcão do Mercador no Cais
-		targetPosition = Vector3.new(-18, 5, -8)
+		targetPosition = Vector3.new(-19, 5.5, 6)
 	elseif step == 4 then
-		-- Guia até a Galeria Flutuante
-		targetPosition = Vector3.new(26, 4, -18)
+		targetPosition = Vector3.new(54, 3.5, -12)
 	end
 
 	if not ftueTargetPart then
@@ -109,9 +111,10 @@ local function updateFtueBeam(): ()
 	if not ftueBeam then
 		local beam = Instance.new("Beam")
 		beam.Name = "FTUEGuideBeam"
-		beam.Width0 = 0.7
-		beam.Width1 = 0.7
+		beam.Width0 = 0.55
+		beam.Width1 = 0.55
 		beam.Color = ColorSequence.new(Color3.fromRGB(56, 189, 248))
+		beam.Transparency = NumberSequence.new(0.25)
 		beam.LightEmission = 1
 		beam.FaceCamera = true
 		beam.Parent = workspace
@@ -129,37 +132,61 @@ local function buildMobileFriendlyUI(): ()
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "SalvageMinigameUI"
 	screenGui.ResetOnSpawn = false
-	screenGui.IgnoreGuiInset = true
+	screenGui.IgnoreGuiInset = false -- Nunca invade a barra nativa do Roblox
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 
-	-- Botão grande ergonômico p/ polegar (Mobile-First)
+	-- Botão principal estilizado com gradiente oceânico e feedback tátil suave
 	local castBtn = Instance.new("TextButton")
 	castBtn.Name = "CastButton"
-	castBtn.Size = UDim2.fromOffset(180, 58)
-	castBtn.Position = UDim2.new(0.5, -90, 1, -92)
-	castBtn.BackgroundColor3 = Color3.fromRGB(14, 165, 233)
+	castBtn.Size = UDim2.fromOffset(204, 54)
+	castBtn.Position = UDim2.new(0.5, -102, 1, -76)
+	castBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	castBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	castBtn.Font = Enum.Font.GothamBold
-	castBtn.TextSize = 18
-	castBtn.Text = "⚓ LANÇAR SONDA"
-	castBtn.AutoButtonColor = true
+	castBtn.TextSize = 16
+	castBtn.Text = "⚓  LANÇAR SONDA"
+	castBtn.AutoButtonColor = false
 	castBtn.Parent = screenGui
 
+	local castGrad = Instance.new("UIGradient")
+	castGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 165, 233)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(79, 70, 229)),
+	})
+	castGrad.Rotation = 25
+	castGrad.Parent = castBtn
+
 	local castCorner = Instance.new("UICorner")
-	castCorner.CornerRadius = UDim.new(0, 14)
+	castCorner.CornerRadius = UDim.new(1, 0)
 	castCorner.Parent = castBtn
+
 	local castStroke = Instance.new("UIStroke")
 	castStroke.Color = Color3.fromRGB(186, 230, 253)
-	castStroke.Thickness = 2
+	castStroke.Transparency = 0.25
+	castStroke.Thickness = 1.8
 	castStroke.Parent = castBtn
 	castButton = castBtn
+
+	castBtn.MouseEnter:Connect(function()
+		TweenService:Create(
+			castBtn,
+			TweenInfo.new(0.15),
+			{ Size = UDim2.fromOffset(212, 56), Position = UDim2.new(0.5, -106, 1, -77) }
+		):Play()
+	end)
+	castBtn.MouseLeave:Connect(function()
+		TweenService:Create(
+			castBtn,
+			TweenInfo.new(0.15),
+			{ Size = UDim2.fromOffset(204, 54), Position = UDim2.new(0.5, -102, 1, -76) }
+		):Play()
+	end)
 
 	castBtn.Activated:Connect(function()
 		if activeToken then
 			return
 		end
-		-- Envia a zona mais próxima (servidor valida autoritativamente)
 		local character = localPlayer.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		local bestZoneId = "Shallows"
@@ -180,91 +207,102 @@ local function buildMobileFriendlyUI(): ()
 		Remotes.Get("SalvageCast"):FireServer(bestZoneId)
 	end)
 
-	-- Toast de recompensa
+	-- Toast refinado abaixo do banner de clima
+	local tFrame = Instance.new("Frame")
+	tFrame.Name = "CatchToast"
+	tFrame.Size = UDim2.fromOffset(420, 42)
+	tFrame.Position = UDim2.new(0.5, -210, 0, 48)
+	tFrame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
+	tFrame.BackgroundTransparency = 0.12
+	tFrame.Visible = false
+	tFrame.Parent = screenGui
+	local tCorner = Instance.new("UICorner")
+	tCorner.CornerRadius = UDim.new(0, 12)
+	tCorner.Parent = tFrame
+	local tStroke = Instance.new("UIStroke")
+	tStroke.Color = Color3.fromRGB(56, 189, 248)
+	tStroke.Thickness = 1.6
+	tStroke.Parent = tFrame
+	toastFrame = tFrame
+	toastStroke = tStroke
+
 	local toast = Instance.new("TextLabel")
-	toast.Name = "CatchToast"
-	toast.Size = UDim2.new(0, 440, 0, 44)
-	toast.Position = UDim2.new(0.5, -220, 0, 84)
-	toast.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-	toast.BackgroundTransparency = 0.15
+	toast.Size = UDim2.new(1, -20, 1, 0)
+	toast.Position = UDim2.fromOffset(10, 0)
+	toast.BackgroundTransparency = 1
 	toast.Font = Enum.Font.GothamBold
-	toast.TextSize = 16
+	toast.TextSize = 14
 	toast.TextColor3 = Color3.fromRGB(248, 250, 252)
-	toast.Visible = false
-	toast.Parent = screenGui
-	local toastCorner = Instance.new("UICorner")
-	toastCorner.CornerRadius = UDim.new(0, 10)
-	toastCorner.Parent = toast
+	toast.Parent = tFrame
 	toastLabel = toast
 
-	-- Container do Minigame (Toque em qualquer lugar da tela segura a barra!)
+	-- Container Dark-Glass do Minigame 60fps
 	local frame = Instance.new("Frame")
 	frame.Name = "MinigameContainer"
-	frame.Size = UDim2.fromOffset(360, 118)
-	frame.Position = UDim2.new(0.5, -180, 1, -218)
-	frame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	frame.Size = UDim2.fromOffset(370, 118)
+	frame.Position = UDim2.new(0.5, -185, 1, -180)
+	frame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
 	frame.BackgroundTransparency = 0.08
 	frame.Visible = false
 	frame.Parent = screenGui
 	local frameCorner = Instance.new("UICorner")
-	frameCorner.CornerRadius = UDim.new(0, 14)
+	frameCorner.CornerRadius = UDim.new(0, 16)
 	frameCorner.Parent = frame
 	local frameStroke = Instance.new("UIStroke")
-	frameStroke.Color = Color3.fromRGB(99, 102, 241)
-	frameStroke.Thickness = 2
+	frameStroke.Color = Color3.fromRGB(56, 189, 248)
+	frameStroke.Transparency = 0.25
+	frameStroke.Thickness = 1.8
 	frameStroke.Parent = frame
 	minigameFrame = frame
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -20, 0, 24)
-	title.Position = UDim2.fromOffset(10, 8)
+	title.Size = UDim2.new(1, -24, 0, 24)
+	title.Position = UDim2.fromOffset(12, 8)
 	title.BackgroundTransparency = 1
 	title.Font = Enum.Font.GothamBold
-	title.TextSize = 14
-	title.TextColor3 = Color3.fromRGB(226, 232, 240)
+	title.TextSize = 13
+	title.TextColor3 = Color3.fromRGB(224, 242, 254)
 	title.Text = "SEGURE A TELA / ESPAÇO PARA PUXAR!"
 	title.Parent = frame
 	statusLabel = title
 
-	-- Trilho da barra de tensão
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, -28, 0, 32)
-	track.Position = UDim2.fromOffset(14, 40)
-	track.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+	track.Position = UDim2.fromOffset(14, 38)
+	track.BackgroundColor3 = Color3.fromRGB(22, 33, 54)
 	track.Parent = frame
 	local trackCorner = Instance.new("UICorner")
-	trackCorner.CornerRadius = UDim.new(0, 8)
+	trackCorner.CornerRadius = UDim.new(0, 10)
 	trackCorner.Parent = track
 
 	local green = Instance.new("Frame")
 	green.Size = UDim2.new(0.30, 0, 1, 0)
 	green.Position = UDim2.new(0.35, 0, 0, 0)
 	green.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
-	green.BackgroundTransparency = 0.25
+	green.BackgroundTransparency = 0.2
 	green.Parent = track
 	local greenCorner = Instance.new("UICorner")
-	greenCorner.CornerRadius = UDim.new(0, 8)
+	greenCorner.CornerRadius = UDim.new(0, 10)
 	greenCorner.Parent = green
 	greenZoneFrame = green
 
 	local marker = Instance.new("Frame")
-	marker.Size = UDim2.new(0, 10, 1, 6)
-	marker.Position = UDim2.new(0.5, -5, 0, -3)
+	marker.Size = UDim2.new(0, 10, 1, 8)
+	marker.Position = UDim2.new(0.5, -5, 0, -4)
 	marker.BackgroundColor3 = Color3.fromRGB(250, 204, 21)
 	marker.Parent = track
 	local markerCorner = Instance.new("UICorner")
-	markerCorner.CornerRadius = UDim.new(0, 4)
+	markerCorner.CornerRadius = UDim.new(1, 0)
 	markerCorner.Parent = marker
 	markerFrame = marker
 
-	-- Barra de progresso da extração
 	local progBg = Instance.new("Frame")
 	progBg.Size = UDim2.new(1, -28, 0, 14)
-	progBg.Position = UDim2.fromOffset(14, 86)
-	progBg.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+	progBg.Position = UDim2.fromOffset(14, 84)
+	progBg.BackgroundColor3 = Color3.fromRGB(22, 33, 54)
 	progBg.Parent = frame
 	local progBgCorner = Instance.new("UICorner")
-	progBgCorner.CornerRadius = UDim.new(0, 6)
+	progBgCorner.CornerRadius = UDim.new(1, 0)
 	progBgCorner.Parent = progBg
 
 	local fill = Instance.new("Frame")
@@ -272,7 +310,7 @@ local function buildMobileFriendlyUI(): ()
 	fill.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
 	fill.Parent = progBg
 	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0, 6)
+	fillCorner.CornerRadius = UDim.new(1, 0)
 	fillCorner.Parent = fill
 	progressFill = fill
 end
@@ -298,8 +336,6 @@ local function onRenderStep(dt: number): ()
 	end
 
 	elapsedMinigame += dt
-
-	-- Física suave da barra verde controlada pelo jogador (Toque / Mouse / Espaço)
 	local accel = if isHoldingInput then 2.3 else -2.1
 	barVelocity = math.clamp(barVelocity + accel * dt, -1.25, 1.25)
 	barPos += barVelocity * dt
@@ -313,7 +349,6 @@ local function onRenderStep(dt: number): ()
 		barVelocity = math.min(0, barVelocity * -0.25)
 	end
 
-	-- Movimento da Relíquia (dificuldade escalável)
 	if math.abs(targetPos - targetGoal) < 0.03 then
 		targetGoal = math.clamp(0.12 + math.random() * 0.76, 0.10, 0.90)
 	end
@@ -321,7 +356,6 @@ local function onRenderStep(dt: number): ()
 	local dir = if targetGoal > targetPos then 1 else -1
 	targetPos = math.clamp(targetPos + dir * moveSpeed * dt, 0.06, 0.94)
 
-	-- Checa se o indicador está dentro da zona verde
 	local inside = math.abs(targetPos - barPos) <= halfBar
 	if inside then
 		progress = math.min(1, progress + dt * 0.30)
@@ -337,13 +371,12 @@ local function onRenderStep(dt: number): ()
 			else Color3.fromRGB(245, 158, 11)
 	end
 	if markerFrame then
-		markerFrame.Position = UDim2.new(targetPos, -5, 0, -3)
+		markerFrame.Position = UDim2.new(targetPos, -5, 0, -4)
 	end
 	if progressFill then
 		progressFill.Size = UDim2.new(progress, 0, 1, 0)
 	end
 
-	-- Respeita MinDuration do servidor para evitar encerramento prematuro
 	if progress >= 1 and elapsedMinigame >= minDuration then
 		finishMinigame(true)
 	elseif progress <= 0 and elapsedMinigame >= 1.2 then
@@ -424,7 +457,7 @@ function SalvageController.Start(): ()
 			showToast(
 				`✨ {mutTag}{result.Name} ({string.format("%.1fkg", result.Relic.WeightKg)}) · {RelicValueCalc.FormatNumber(
 					result.SellValue
-				)} moedas`,
+				)}💰`,
 				colorHex
 			)
 		elseif type(result.Reason) == "string" then

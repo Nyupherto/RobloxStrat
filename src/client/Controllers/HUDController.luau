@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
@@ -12,12 +13,14 @@ local MonetizationConfig = require(ReplicatedStorage.Shared.Config.MonetizationC
 local RetentionConfig = require(ReplicatedStorage.Shared.Config.RetentionConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
+local ViewportPreview = require(script.Parent.Parent.Util.ViewportPreview)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
 local HUDController = {}
 
 local coinsLabel: TextLabel? = nil
+local levelLabel: TextLabel? = nil
 local galleryIncomeBtn: TextButton? = nil
 local modalFrame: Frame? = nil
 local modalTitle: TextLabel? = nil
@@ -26,8 +29,30 @@ local activeModal: string? = nil
 
 local tradeToggleCallback: (() -> ())? = nil
 
+-- Design System Dark-Ocean Glassmorphism (conforto visual + destaque seletivo)
+local SURFACE_DARK = Color3.fromRGB(11, 18, 32)
+local CARD_DARK = Color3.fromRGB(19, 29, 49)
+local BORDER_SUBTLE = Color3.fromRGB(51, 65, 85)
+
 function HUDController.SetTradeToggleCallback(fn: () -> ()): ()
 	tradeToggleCallback = fn
+end
+
+local function styleGlass(
+	frame: GuiObject,
+	radius: number,
+	borderColor: Color3,
+	transparency: number?
+): ()
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = borderColor
+	stroke.Transparency = transparency or 0.45
+	stroke.Thickness = 1.4
+	stroke.Parent = frame
 end
 
 local function clearScroll(): ()
@@ -35,24 +60,58 @@ local function clearScroll(): ()
 		return
 	end
 	for _, child in ipairs(modalScroll:GetChildren()) do
-		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+		if
+			not child:IsA("UIListLayout")
+			and not child:IsA("UIPadding")
+			and not child:IsA("UIGridLayout")
+		then
 			child:Destroy()
 		end
 	end
 end
 
-local function makeRowCard(parent: Instance, height: number): Frame
+local function ensureListLayout(): ()
+	if not modalScroll then
+		return
+	end
+	local grid = modalScroll:FindFirstChildOfClass("UIGridLayout")
+	if grid then
+		grid:Destroy()
+	end
+	if not modalScroll:FindFirstChildOfClass("UIListLayout") then
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 8)
+		layout.Parent = modalScroll
+	end
+end
+
+local function ensureGridLayout(): ()
+	if not modalScroll then
+		return
+	end
+	local list = modalScroll:FindFirstChildOfClass("UIListLayout")
+	if list then
+		list:Destroy()
+	end
+	if not modalScroll:FindFirstChildOfClass("UIGridLayout") then
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(146, 134)
+		grid.CellPadding = UDim2.fromOffset(8, 8)
+		grid.Parent = modalScroll
+	end
+end
+
+local function makeRowCard(parent: Instance, height: number, accentColor: Color3?): Frame
 	local card = Instance.new("Frame")
-	card.Size = UDim2.new(1, -8, 0, height)
-	card.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+	card.Size = UDim2.new(1, -6, 0, height)
+	card.BackgroundColor3 = CARD_DARK
+	card.BackgroundTransparency = 0.08
 	card.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = card
+	styleGlass(card, 11, accentColor or BORDER_SUBTLE, 0.5)
 	return card
 end
 
-local function makeActionButton(
+local function makePillButton(
 	parent: Instance,
 	text: string,
 	bg: Color3,
@@ -64,10 +123,11 @@ local function makeActionButton(
 	btn.Size = size
 	btn.Position = pos
 	btn.BackgroundColor3 = bg
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextColor3 = Color3.fromRGB(248, 250, 252)
 	btn.Font = Enum.Font.GothamBold
 	btn.TextSize = 12
 	btn.Text = text
+	btn.AutoButtonColor = true
 	btn.Parent = parent
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
@@ -86,12 +146,13 @@ local function renderModalContent(): ()
 	clearScroll()
 
 	if activeModal == "Inventory" then
-		modalTitle.Text = "🎒 Mochila de Relíquias (Segurar / Pedestal / Vender)"
+		ensureListLayout()
+		modalTitle.Text = "🎒 Mochila de Relíquias"
 
-		local topCard = makeRowCard(modalScroll, 48)
-		makeActionButton(
+		local topCard = makeRowCard(modalScroll, 48, Color3.fromRGB(34, 197, 94))
+		makePillButton(
 			topCard,
-			"💰 Vender Tudo (Desbloqueadas)",
+			"💰 Vender Todas (Desbloqueadas)",
 			Color3.fromRGB(22, 163, 74),
 			UDim2.new(1, -16, 0, 34),
 			UDim2.fromOffset(8, 7),
@@ -108,68 +169,85 @@ local function renderModalContent(): ()
 			end
 		end
 
+		local hasAny = false
 		for guid, relic in pairs(profile.Inventory.Relics) do
 			local def = RelicsConfig.ById[relic.RelicId]
 			if def then
-				local card = makeRowCard(modalScroll, 76)
+				hasAny = true
+				local rarityHex = RelicsConfig.RarityColors[def.Rarity] or "#94A3B8"
+				local card = makeRowCard(modalScroll, 84, Color3.fromHex(rarityHex))
+
+				-- Miniatura 3D ao vivo da Relíquia (com mutação exata!)
+				ViewportPreview.CreateRelicIcon(
+					card,
+					relic.RelicId,
+					relic.MutationId,
+					false,
+					UDim2.fromOffset(66, 66),
+					UDim2.fromOffset(9, 9),
+					rarityHex
+				)
+
 				local mut = if relic.MutationId then MutationsConfig.ById[relic.MutationId] else nil
 				local mutTag = if mut then `[{mut.Name}] ` else ""
 				local sellVal = RelicValueCalc.GetSellValue(relic)
 				local isHeld = profile.Inventory.EquippedRelicGuid == guid
 
 				local lbl = Instance.new("TextLabel")
-				lbl.Size = UDim2.new(1, -16, 0, 28)
-				lbl.Position = UDim2.fromOffset(10, 6)
+				lbl.Size = UDim2.new(1, -92, 0, 34)
+				lbl.Position = UDim2.fromOffset(84, 6)
 				lbl.BackgroundTransparency = 1
 				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.TextYAlignment = Enum.TextYAlignment.Top
+				lbl.TextWrapped = true
 				lbl.Font = Enum.Font.GothamBold
 				lbl.TextSize = 13
-				lbl.TextColor3 = Color3.fromHex(RelicsConfig.RarityColors[def.Rarity] or "#FFFFFF")
+				lbl.TextColor3 = Color3.fromHex(rarityHex)
 				lbl.Text =
-					`{if relic.Locked then "🔒 " else ""}{mutTag}{def.Name} · {string.format(
+					`{if relic.Locked then "🔒 " else ""}{mutTag}{def.Name}\n{string.format(
 						"%.1fkg",
 						relic.WeightKg
-					)} · {RelicValueCalc.FormatNumber(sellVal)}💰`
+					)}  ·  {RelicValueCalc.FormatNumber(sellVal)} moedas`
 				lbl.Parent = card
 
-				makeActionButton(
+				makePillButton(
 					card,
-					if isHeld then "Guardar" else "✋ Segurar",
-					Color3.fromRGB(99, 102, 241),
-					UDim2.fromOffset(92, 30),
-					UDim2.fromOffset(10, 38),
+					if isHeld then "Guardar" else "✋ Mão",
+					Color3.fromRGB(79, 70, 229),
+					UDim2.fromOffset(78, 28),
+					UDim2.fromOffset(84, 48),
 					function()
 						Remotes.Get("HoldRelicRequest"):FireServer(guid)
 					end
 				)
-				makeActionButton(
+				makePillButton(
 					card,
-					`🏛️ Pedestal #{nextSlot}`,
-					Color3.fromRGB(14, 165, 233),
-					UDim2.fromOffset(112, 30),
-					UDim2.fromOffset(108, 38),
+					`🏛️ Slot {nextSlot}`,
+					Color3.fromRGB(14, 116, 144),
+					UDim2.fromOffset(82, 28),
+					UDim2.fromOffset(168, 48),
 					function()
 						Remotes.Get("GalleryAction")
 							:FireServer("PlaceRelic", tostring(nextSlot), guid)
 					end
 				)
-				makeActionButton(
+				makePillButton(
 					card,
 					if relic.Locked then "Destravar" else "Travar",
-					Color3.fromRGB(71, 85, 105),
-					UDim2.fromOffset(80, 30),
-					UDim2.fromOffset(226, 38),
+					Color3.fromRGB(51, 65, 85),
+					UDim2.fromOffset(76, 28),
+					UDim2.fromOffset(256, 48),
 					function()
 						Remotes.Get("ShopAction"):FireServer("ToggleLock", guid)
 					end
 				)
 				if not relic.Locked then
-					makeActionButton(
+					makePillButton(
 						card,
 						"Vender",
 						Color3.fromRGB(22, 163, 74),
-						UDim2.fromOffset(74, 30),
-						UDim2.fromOffset(312, 38),
+						UDim2.fromOffset(70, 28),
+						UDim2.fromOffset(338, 48),
 						function()
 							Remotes.Get("ShopAction"):FireServer("SellOne", guid)
 						end
@@ -177,17 +255,41 @@ local function renderModalContent(): ()
 				end
 			end
 		end
+
+		if not hasAny then
+			local empty = makeRowCard(modalScroll, 54)
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -20, 1, 0)
+			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.GothamMedium
+			lbl.TextSize = 13
+			lbl.TextColor3 = Color3.fromRGB(148, 163, 184)
+			lbl.Text = "Sua mochila está vazia — clique em ⚓ LANÇAR SONDA!"
+			lbl.Parent = empty
+		end
 	elseif activeModal == "Gear" then
-		modalTitle.Text = "⚓ Sondas, Zonas & Encantamento"
+		ensureListLayout()
+		modalTitle.Text = "⚓ Sondas, Encantamento & Zonas"
 
 		for _, rod in ipairs(RodsConfig.List) do
 			local owned = profile.Inventory.Rods[rod.Id] == true
 			local equipped = profile.Inventory.EquippedRod == rod.Id
-			local card = makeRowCard(modalScroll, 62)
+			local card =
+				makeRowCard(modalScroll, 74, if equipped then Color3.fromHex(rod.ColorHex) else nil)
+
+			-- Miniatura 3D ao vivo da Sonda!
+			ViewportPreview.CreateRodIcon(
+				card,
+				rod.Id,
+				UDim2.fromOffset(56, 56),
+				UDim2.fromOffset(9, 9),
+				rod.ColorHex
+			)
 
 			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -130, 1, -10)
-			lbl.Position = UDim2.fromOffset(10, 5)
+			lbl.Size = UDim2.new(1, -190, 1, -10)
+			lbl.Position = UDim2.fromOffset(74, 5)
 			lbl.BackgroundTransparency = 1
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
 			lbl.TextWrapped = true
@@ -203,15 +305,15 @@ local function renderModalContent(): ()
 				elseif owned then "Equipar"
 				else `{RelicValueCalc.FormatNumber(rod.Cost)}💰`
 			local btnColor = if equipped
-				then Color3.fromRGB(71, 85, 105)
+				then Color3.fromRGB(51, 65, 85)
 				elseif owned then Color3.fromRGB(14, 165, 233)
 				else Color3.fromRGB(22, 163, 74)
-			makeActionButton(
+			makePillButton(
 				card,
 				btnText,
 				btnColor,
-				UDim2.fromOffset(108, 36),
-				UDim2.new(1, -118, 0.5, -18),
+				UDim2.fromOffset(102, 36),
+				UDim2.new(1, -112, 0.5, -18),
 				function()
 					if owned and not equipped then
 						Remotes.Get("ShopAction"):FireServer("EquipRod", rod.Id)
@@ -222,45 +324,43 @@ local function renderModalContent(): ()
 			)
 		end
 
-		-- Coin Sink: Encantamento da Sonda
-		local encCard = makeRowCard(modalScroll, 58)
+		local encCard = makeRowCard(modalScroll, 58, Color3.fromRGB(168, 85, 247))
 		local currentEnchant = profile.Inventory.RodEnchants[profile.Inventory.EquippedRod]
 			or "Nenhum"
 		local encLbl = Instance.new("TextLabel")
 		encLbl.Size = UDim2.new(1, -140, 1, -8)
-		encLbl.Position = UDim2.fromOffset(10, 4)
+		encLbl.Position = UDim2.fromOffset(12, 4)
 		encLbl.BackgroundTransparency = 1
 		encLbl.TextXAlignment = Enum.TextXAlignment.Left
 		encLbl.Font = Enum.Font.GothamBold
 		encLbl.TextSize = 13
-		encLbl.TextColor3 = Color3.fromRGB(192, 132, 252)
+		encLbl.TextColor3 = Color3.fromRGB(216, 180, 254)
 		encLbl.Text = `✨ Encantar Sonda Atual (Atual: {currentEnchant})`
 		encLbl.Parent = encCard
-		makeActionButton(
+		makePillButton(
 			encCard,
 			`{RodsConfig.EnchantRollCost}💰`,
 			Color3.fromRGB(147, 51, 234),
-			UDim2.fromOffset(118, 36),
-			UDim2.new(1, -128, 0.5, -18),
+			UDim2.fromOffset(114, 36),
+			UDim2.new(1, -124, 0.5, -18),
 			function()
 				Remotes.Get("ShopAction"):FireServer("EnchantRod")
 			end
 		)
 
-		-- Coin Sinks: Totens + Zonas
 		for _, totem in ipairs(RetentionConfig.TotemSinks) do
-			local tCard = makeRowCard(modalScroll, 56)
+			local tCard = makeRowCard(modalScroll, 56, Color3.fromRGB(245, 158, 11))
 			local tLbl = Instance.new("TextLabel")
-			tLbl.Size = UDim2.new(1, -130, 1, -8)
-			tLbl.Position = UDim2.fromOffset(10, 4)
+			tLbl.Size = UDim2.new(1, -135, 1, -8)
+			tLbl.Position = UDim2.fromOffset(12, 4)
 			tLbl.BackgroundTransparency = 1
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextSize = 12
-			tLbl.TextColor3 = Color3.fromRGB(250, 204, 21)
+			tLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
 			tLbl.Text = `🗿 {totem.Name}\n{totem.Description}`
 			tLbl.Parent = tCard
-			makeActionButton(
+			makePillButton(
 				tCard,
 				`{totem.CostCoins}💰`,
 				Color3.fromRGB(217, 119, 6),
@@ -274,10 +374,10 @@ local function renderModalContent(): ()
 
 		for _, zone in ipairs(ZonesConfig.List) do
 			local unlocked = profile.Progression.UnlockedZones[zone.Id] == true
-			local zCard = makeRowCard(modalScroll, 56)
+			local zCard = makeRowCard(modalScroll, 56, Color3.fromHex(zone.AccentColorHex))
 			local zLbl = Instance.new("TextLabel")
-			zLbl.Size = UDim2.new(1, -130, 1, -8)
-			zLbl.Position = UDim2.fromOffset(10, 4)
+			zLbl.Size = UDim2.new(1, -135, 1, -8)
+			zLbl.Position = UDim2.fromOffset(12, 4)
 			zLbl.BackgroundTransparency = 1
 			zLbl.TextXAlignment = Enum.TextXAlignment.Left
 			zLbl.Font = Enum.Font.GothamBold
@@ -286,7 +386,7 @@ local function renderModalContent(): ()
 			zLbl.Text =
 				`🌊 {zone.Name} ({if unlocked then "Desbloqueada" else `{zone.UnlockCost}💰`})`
 			zLbl.Parent = zCard
-			makeActionButton(
+			makePillButton(
 				zCard,
 				if unlocked then "Teleportar" else "Desbloquear",
 				if unlocked then Color3.fromRGB(14, 165, 233) else Color3.fromRGB(22, 163, 74),
@@ -299,6 +399,8 @@ local function renderModalContent(): ()
 			)
 		end
 	elseif activeModal == "Catalog" then
+		-- Grade visual 3 colunas com Miniaturas 3D e Silhuetas misteriosas!
+		ensureGridLayout()
 		local discoveredCount = 0
 		for _ in pairs(profile.Catalog.DiscoveredRelics) do
 			discoveredCount += 1
@@ -308,42 +410,57 @@ local function renderModalContent(): ()
 
 		for _, def in ipairs(RelicsConfig.List) do
 			local found = profile.Catalog.DiscoveredRelics[def.Id] == true
-			local card = makeRowCard(modalScroll, 44)
+			local rarityHex = RelicsConfig.RarityColors[def.Rarity] or "#94A3B8"
+
+			local cell = Instance.new("Frame")
+			cell.BackgroundColor3 = CARD_DARK
+			cell.BackgroundTransparency = 0.08
+			cell.Parent = modalScroll
+			styleGlass(cell, 11, if found then Color3.fromHex(rarityHex) else BORDER_SUBTLE, 0.4)
+
+			ViewportPreview.CreateRelicIcon(
+				cell,
+				def.Id,
+				nil,
+				not found,
+				UDim2.fromOffset(72, 72),
+				UDim2.new(0.5, -36, 0, 8),
+				if found then rarityHex else "#334155"
+			)
+
 			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -20, 1, 0)
-			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.Size = UDim2.new(1, -10, 0, 44)
+			lbl.Position = UDim2.fromOffset(5, 84)
 			lbl.BackgroundTransparency = 1
-			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextWrapped = true
 			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 13
+			lbl.TextSize = 11
 			lbl.TextColor3 = if found
-				then Color3.fromHex(RelicsConfig.RarityColors[def.Rarity] or "#FFFFFF")
+				then Color3.fromHex(rarityHex)
 				else Color3.fromRGB(100, 116, 139)
-			lbl.Text = if found
-				then `✓ [{def.Rarity}] {def.Name} · Zona: {def.ZoneId}`
-				else `??? [{def.Rarity}] · Zona: {def.ZoneId}`
-			lbl.Parent = card
+			lbl.Text = if found then `{def.Name}\n[{def.Rarity}]` else `???\n[{def.Rarity}]`
+			lbl.Parent = cell
 		end
 	elseif activeModal == "Shop" then
-		modalTitle.Text = "💎 Loja (Passes, Climas & Forever Pack)"
+		ensureListLayout()
+		modalTitle.Text = "💎 Loja — Passes, Climas & Forever Pack"
 
-		-- Forever Pack determinístico (prêmio visível antes da compra)
 		local fpStep = profile.Entitlements.ForeverPackStep
 		local fpTier = MonetizationConfig.ForeverPack[fpStep]
 		if fpTier then
-			local fpCard = makeRowCard(modalScroll, 62)
+			local fpCard = makeRowCard(modalScroll, 62, Color3.fromRGB(250, 204, 21))
 			local fpLbl = Instance.new("TextLabel")
 			fpLbl.Size = UDim2.new(1, -130, 1, -8)
-			fpLbl.Position = UDim2.fromOffset(10, 4)
+			fpLbl.Position = UDim2.fromOffset(12, 4)
 			fpLbl.BackgroundTransparency = 1
 			fpLbl.TextXAlignment = Enum.TextXAlignment.Left
 			fpLbl.TextWrapped = true
 			fpLbl.Font = Enum.Font.GothamBold
 			fpLbl.TextSize = 13
-			fpLbl.TextColor3 = Color3.fromRGB(250, 204, 21)
+			fpLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
 			fpLbl.Text = `🎁 Forever Pack (Passo {fpTier.Step}): {fpTier.RewardLabel}`
 			fpLbl.Parent = fpCard
-			makeActionButton(
+			makePillButton(
 				fpCard,
 				if fpTier.IsFree then "GRÁTIS!" else `{fpTier.DisplayRobux} R$`,
 				Color3.fromRGB(22, 163, 74),
@@ -360,7 +477,6 @@ local function renderModalContent(): ()
 			)
 		end
 
-		-- DevProducts (filtrados por PolicyService)
 		for _, prod in ipairs(MonetizationConfig.Products) do
 			local blocked = prod.IsPaidRandom
 				and policy ~= nil
@@ -368,10 +484,10 @@ local function renderModalContent(): ()
 			local alreadyStarter = prod.Key == "StarterPack"
 				and profile.Entitlements.Flags.BoughtStarterPack == true
 			if not blocked and not alreadyStarter and not string.find(prod.Key, "ForeverPack") then
-				local pCard = makeRowCard(modalScroll, 58)
+				local pCard = makeRowCard(modalScroll, 58, Color3.fromRGB(99, 102, 241))
 				local pLbl = Instance.new("TextLabel")
 				pLbl.Size = UDim2.new(1, -125, 1, -8)
-				pLbl.Position = UDim2.fromOffset(10, 4)
+				pLbl.Position = UDim2.fromOffset(12, 4)
 				pLbl.BackgroundTransparency = 1
 				pLbl.TextXAlignment = Enum.TextXAlignment.Left
 				pLbl.TextWrapped = true
@@ -380,10 +496,10 @@ local function renderModalContent(): ()
 				pLbl.TextColor3 = Color3.fromRGB(241, 245, 249)
 				pLbl.Text = `{prod.Name}\n{prod.Description}`
 				pLbl.Parent = pCard
-				makeActionButton(
+				makePillButton(
 					pCard,
 					`{prod.DisplayRobux} R$`,
-					Color3.fromRGB(99, 102, 241),
+					Color3.fromRGB(79, 70, 229),
 					UDim2.fromOffset(100, 34),
 					UDim2.new(1, -110, 0.5, -17),
 					function()
@@ -393,13 +509,12 @@ local function renderModalContent(): ()
 			end
 		end
 
-		-- Gamepasses Permanentes
 		for _, pass in ipairs(MonetizationConfig.Passes) do
 			local owned = profile.Entitlements.GiftedPasses[pass.Key] == true
-			local gCard = makeRowCard(modalScroll, 58)
+			local gCard = makeRowCard(modalScroll, 58, Color3.fromRGB(56, 189, 248))
 			local gLbl = Instance.new("TextLabel")
 			gLbl.Size = UDim2.new(1, -125, 1, -8)
-			gLbl.Position = UDim2.fromOffset(10, 4)
+			gLbl.Position = UDim2.fromOffset(12, 4)
 			gLbl.BackgroundTransparency = 1
 			gLbl.TextXAlignment = Enum.TextXAlignment.Left
 			gLbl.TextWrapped = true
@@ -408,10 +523,10 @@ local function renderModalContent(): ()
 			gLbl.TextColor3 = Color3.fromRGB(186, 230, 253)
 			gLbl.Text = `⭐ {pass.Name}\n{pass.Description}`
 			gLbl.Parent = gCard
-			makeActionButton(
+			makePillButton(
 				gCard,
 				if owned then "Ativo" else `{pass.DisplayRobux} R$`,
-				if owned then Color3.fromRGB(71, 85, 105) else Color3.fromRGB(14, 165, 233),
+				if owned then Color3.fromRGB(51, 65, 85) else Color3.fromRGB(14, 165, 233),
 				UDim2.fromOffset(100, 34),
 				UDim2.new(1, -110, 0.5, -17),
 				function()
@@ -422,60 +537,58 @@ local function renderModalContent(): ()
 			)
 		end
 	elseif activeModal == "Rewards" then
+		ensureListLayout()
 		modalTitle.Text = "🎁 Recompensas, Códigos & Season Pass"
 
 		local actionsCard = makeRowCard(modalScroll, 52)
-		makeActionButton(
+		makePillButton(
 			actionsCard,
 			`📅 Diário (Dia {profile.Retention.LoginStreak})`,
 			Color3.fromRGB(22, 163, 74),
-			UDim2.fromOffset(130, 36),
+			UDim2.fromOffset(145, 36),
 			UDim2.fromOffset(8, 8),
 			function()
 				Remotes.Get("RetentionAction"):FireServer("ClaimDaily")
 			end
 		)
-		makeActionButton(
+		makePillButton(
 			actionsCard,
 			"👥 Baú Grupo",
 			Color3.fromRGB(14, 165, 233),
-			UDim2.fromOffset(115, 36),
-			UDim2.fromOffset(146, 8),
+			UDim2.fromOffset(130, 36),
+			UDim2.fromOffset(161, 8),
 			function()
 				Remotes.Get("RetentionAction"):FireServer("ClaimGroupChest")
 			end
 		)
-		makeActionButton(
+		makePillButton(
 			actionsCard,
 			"⭐ Baú VIP",
 			Color3.fromRGB(217, 119, 6),
-			UDim2.fromOffset(115, 36),
-			UDim2.fromOffset(269, 8),
+			UDim2.fromOffset(125, 36),
+			UDim2.fromOffset(299, 8),
 			function()
 				Remotes.Get("RetentionAction"):FireServer("ClaimVipDaily")
 			end
 		)
 
-		-- Caixa de Código Promocional (sem mencionar Discord se bloqueado por PolicyService)
 		local codeCard = makeRowCard(modalScroll, 52)
 		local codeBox = Instance.new("TextBox")
 		codeBox.Size = UDim2.new(1, -128, 0, 34)
 		codeBox.Position = UDim2.fromOffset(10, 9)
-		codeBox.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+		codeBox.BackgroundColor3 = SURFACE_DARK
 		codeBox.TextColor3 = Color3.fromRGB(248, 250, 252)
 		codeBox.PlaceholderText = "Digite seu código..."
 		codeBox.Font = Enum.Font.GothamBold
 		codeBox.TextSize = 13
 		codeBox.Text = ""
 		codeBox.Parent = codeCard
-		local cbCorner = Instance.new("UICorner")
-		cbCorner.CornerRadius = UDim.new(0, 8)
-		cbCorner.Parent = codeBox
+		styleGlass(codeBox, 8, BORDER_SUBTLE, 0.4)
 
-		makeActionButton(
+		makePillButton(
 			codeCard,
 			"Resgatar",
-			Color3.fromRGB(99, 102, 241),
+			Color3.fromRGB(79, 70, 229),
 			UDim2.fromOffset(102, 34),
 			UDim2.new(1, -112, 0, 9),
 			function()
@@ -486,20 +599,19 @@ local function renderModalContent(): ()
 			end
 		)
 
-		-- Baús de Tempo de Sessão
 		for _, chest in ipairs(RetentionConfig.SessionChests) do
 			local cCard = makeRowCard(modalScroll, 48)
 			local cLbl = Instance.new("TextLabel")
 			cLbl.Size = UDim2.new(1, -120, 1, 0)
-			cLbl.Position = UDim2.fromOffset(10, 0)
+			cLbl.Position = UDim2.fromOffset(12, 0)
 			cLbl.BackgroundTransparency = 1
 			cLbl.TextXAlignment = Enum.TextXAlignment.Left
 			cLbl.Font = Enum.Font.GothamBold
 			cLbl.TextSize = 12
 			cLbl.TextColor3 = Color3.fromRGB(226, 232, 240)
-			cLbl.Text = `⏱️ Baú {chest.Label} · +{chest.RewardCoins} moedas`
+			cLbl.Text = `⏱️ Baú {chest.Label}  ·  +{chest.RewardCoins} moedas`
 			cLbl.Parent = cCard
-			makeActionButton(
+			makePillButton(
 				cCard,
 				"Coletar",
 				Color3.fromRGB(22, 163, 74),
@@ -511,14 +623,13 @@ local function renderModalContent(): ()
 			)
 		end
 
-		-- Primeiros 10 níveis do Season Pass (amostra direta acessível)
 		for i = 1, 10 do
 			local tier = RetentionConfig.SeasonTiers[i]
 			local unlocked = profile.Retention.SeasonXP >= tier.RequiredXP
 			local sCard = makeRowCard(modalScroll, 48)
 			local sLbl = Instance.new("TextLabel")
 			sLbl.Size = UDim2.new(1, -195, 1, 0)
-			sLbl.Position = UDim2.fromOffset(10, 0)
+			sLbl.Position = UDim2.fromOffset(12, 0)
 			sLbl.BackgroundTransparency = 1
 			sLbl.TextXAlignment = Enum.TextXAlignment.Left
 			sLbl.Font = Enum.Font.GothamBold
@@ -528,9 +639,9 @@ local function renderModalContent(): ()
 				else Color3.fromRGB(148, 163, 184)
 			sLbl.Text = `🏆 Nível {tier.Tier} ({tier.RequiredXP} XP)`
 			sLbl.Parent = sCard
-			makeActionButton(
+			makePillButton(
 				sCard,
-				`Grátis`,
+				"Grátis",
 				Color3.fromRGB(14, 165, 233),
 				UDim2.fromOffset(84, 30),
 				UDim2.new(1, -182, 0.5, -15),
@@ -539,9 +650,9 @@ local function renderModalContent(): ()
 						:FireServer("ClaimSeasonTier", { Tier = tier.Tier, IsPremium = false })
 				end
 			)
-			makeActionButton(
+			makePillButton(
 				sCard,
-				`VIP`,
+				"Premium",
 				Color3.fromRGB(217, 119, 6),
 				UDim2.fromOffset(84, 30),
 				UDim2.new(1, -92, 0.5, -15),
@@ -574,12 +685,14 @@ local function refreshTopHud(): ()
 		return
 	end
 	if coinsLabel then
-		coinsLabel.Text =
-			`💰 {RelicValueCalc.FormatNumber(profile.Currency.Coins)} · Nv.{profile.Progression.Level}`
+		coinsLabel.Text = `💰  {RelicValueCalc.FormatNumber(profile.Currency.Coins)}`
+	end
+	if levelLabel then
+		levelLabel.Text = `Nv. {profile.Progression.Level}`
 	end
 	if galleryIncomeBtn then
 		local unclaimed = math.floor(profile.Gallery.UnclaimedIncome)
-		galleryIncomeBtn.Text = `🏛️ Galeria: +{RelicValueCalc.FormatNumber(unclaimed)}💰`
+		galleryIncomeBtn.Text = `🏛️  Galeria: +{RelicValueCalc.FormatNumber(unclaimed)}`
 	end
 	if modalFrame and modalFrame.Visible then
 		renderModalContent()
@@ -591,59 +704,112 @@ local function buildHud(): ()
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "AbyssalHUD"
 	screenGui.ResetOnSpawn = false
-	screenGui.IgnoreGuiInset = true
+	screenGui.IgnoreGuiInset = false -- ZERO sobreposição com a Topbar do Roblox!
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 
-	-- Topo Esquerdo: Moedas + Botão de Coletar Galeria
+	-- Painel de Moedas & Nível (canto superior esquerdo, 100% abaixo da Topbar)
+	local topCard = Instance.new("Frame")
+	topCard.Size = UDim2.fromOffset(216, 40)
+	topCard.Position = UDim2.fromOffset(14, 10)
+	topCard.BackgroundColor3 = SURFACE_DARK
+	topCard.BackgroundTransparency = 0.14
+	topCard.Parent = screenGui
+	styleGlass(topCard, 12, Color3.fromRGB(250, 204, 21), 0.45)
+
 	local coins = Instance.new("TextLabel")
-	coins.Size = UDim2.fromOffset(210, 40)
-	coins.Position = UDim2.fromOffset(16, 16)
-	coins.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-	coins.BackgroundTransparency = 0.15
+	coins.Size = UDim2.new(0.68, -10, 1, 0)
+	coins.Position = UDim2.fromOffset(12, 0)
+	coins.BackgroundTransparency = 1
+	coins.TextXAlignment = Enum.TextXAlignment.Left
 	coins.Font = Enum.Font.GothamBold
 	coins.TextSize = 15
-	coins.TextColor3 = Color3.fromRGB(250, 204, 21)
-	coins.Text = "💰 0 · Nv.1"
-	coins.Parent = screenGui
-	local cCorner = Instance.new("UICorner")
-	cCorner.CornerRadius = UDim.new(0, 10)
-	cCorner.Parent = coins
+	coins.TextColor3 = Color3.fromRGB(253, 224, 71)
+	coins.Text = "💰  0"
+	coins.Parent = topCard
 	coinsLabel = coins
 
-	galleryIncomeBtn = makeActionButton(
-		screenGui,
-		"🏛️ Galeria: +0💰",
-		Color3.fromRGB(30, 64, 175),
-		UDim2.fromOffset(210, 36),
-		UDim2.fromOffset(16, 62),
-		function()
-			Remotes.Get("GalleryAction"):FireServer("ClaimIncome")
-		end
-	)
+	local lvl = Instance.new("TextLabel")
+	lvl.Size = UDim2.new(0.32, -8, 1, 0)
+	lvl.Position = UDim2.new(0.68, 0, 0, 0)
+	lvl.BackgroundTransparency = 1
+	lvl.TextXAlignment = Enum.TextXAlignment.Right
+	lvl.Font = Enum.Font.GothamMedium
+	lvl.TextSize = 12
+	lvl.TextColor3 = Color3.fromRGB(148, 163, 184)
+	lvl.Text = "Nv. 1"
+	lvl.Parent = topCard
+	levelLabel = lvl
 
-	-- Barra Lateral Esquerda Mobile-First (botões grandes p/ polegar)
+	local galBtn = Instance.new("TextButton")
+	galBtn.Size = UDim2.fromOffset(216, 32)
+	galBtn.Position = UDim2.fromOffset(14, 56)
+	galBtn.BackgroundColor3 = SURFACE_DARK
+	galBtn.BackgroundTransparency = 0.16
+	galBtn.TextColor3 = Color3.fromRGB(125, 211, 252)
+	galBtn.Font = Enum.Font.GothamMedium
+	galBtn.TextSize = 12
+	galBtn.Text = "🏛️  Galeria: +0"
+	galBtn.Parent = screenGui
+	styleGlass(galBtn, 10, Color3.fromRGB(56, 189, 248), 0.45)
+	galBtn.Activated:Connect(function()
+		Remotes.Get("GalleryAction"):FireServer("ClaimIncome")
+	end)
+	galleryIncomeBtn = galBtn
+
+	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)
 	local nav = Instance.new("Frame")
-	nav.Size = UDim2.fromOffset(118, 286)
-	nav.Position = UDim2.new(0, 16, 0.5, -110)
+	nav.Size = UDim2.fromOffset(126, 274)
+	nav.Position = UDim2.new(0, 14, 0.5, -110)
 	nav.BackgroundTransparency = 1
 	nav.Parent = screenGui
 
 	local navLayout = Instance.new("UIListLayout")
-	navLayout.Padding = UDim.new(0, 8)
+	navLayout.Padding = UDim.new(0, 7)
 	navLayout.Parent = nav
 
 	local buttons = {
-		{ Label = "🎒 Mochila", Key = "Inventory", Color = Color3.fromRGB(51, 65, 85) },
-		{ Label = "⚓ Sondas", Key = "Gear", Color = Color3.fromRGB(14, 116, 144) },
-		{ Label = "📖 Catálogo", Key = "Catalog", Color = Color3.fromRGB(67, 56, 202) },
-		{ Label = "💎 Loja", Key = "Shop", Color = Color3.fromRGB(147, 51, 234) },
-		{ Label = "🎁 Prêmios", Key = "Rewards", Color = Color3.fromRGB(22, 163, 74) },
-		{ Label = "🤝 Trocas", Key = "Trade", Color = Color3.fromRGB(217, 119, 6) },
+		{ Label = "🎒  Mochila", Key = "Inventory", Accent = Color3.fromRGB(56, 189, 248) },
+		{ Label = "⚓  Sondas", Key = "Gear", Accent = Color3.fromRGB(34, 211, 238) },
+		{ Label = "📖  Catálogo", Key = "Catalog", Accent = Color3.fromRGB(129, 140, 248) },
+		{ Label = "💎  Loja", Key = "Shop", Accent = Color3.fromRGB(192, 132, 252) },
+		{ Label = "🎁  Prêmios", Key = "Rewards", Accent = Color3.fromRGB(52, 211, 153) },
+		{ Label = "🤝  Trocas", Key = "Trade", Accent = Color3.fromRGB(251, 191, 36) },
 	}
 
 	for _, b in ipairs(buttons) do
-		makeActionButton(nav, b.Label, b.Color, UDim2.new(1, 0, 0, 40), UDim2.new(), function()
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 38)
+		btn.BackgroundColor3 = SURFACE_DARK
+		btn.BackgroundTransparency = 0.14
+		btn.TextColor3 = Color3.fromRGB(241, 245, 249)
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.Font = Enum.Font.GothamMedium
+		btn.TextSize = 13
+		btn.Text = `   {b.Label}`
+		btn.AutoButtonColor = false
+		btn.Parent = nav
+		styleGlass(btn, 10, BORDER_SUBTLE, 0.4)
+
+		-- Filete lateral colorido elegante
+		local accentBar = Instance.new("Frame")
+		accentBar.Size = UDim2.new(0, 4, 0.62, 0)
+		accentBar.Position = UDim2.new(0, 4, 0.19, 0)
+		accentBar.BackgroundColor3 = b.Accent
+		accentBar.BorderSizePixel = 0
+		accentBar.Parent = btn
+		local acCorner = Instance.new("UICorner")
+		acCorner.CornerRadius = UDim.new(1, 0)
+		acCorner.Parent = accentBar
+
+		btn.MouseEnter:Connect(function()
+			TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = CARD_DARK }):Play()
+		end)
+		btn.MouseLeave:Connect(function()
+			TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = SURFACE_DARK })
+				:Play()
+		end)
+		btn.Activated:Connect(function()
 			if b.Key == "Trade" then
 				if tradeToggleCallback then
 					tradeToggleCallback()
@@ -654,26 +820,21 @@ local function buildHud(): ()
 		end)
 	end
 
-	-- Modal Responsivo Central
+	-- Modal Dark-Ocean Glass central (mais espaçoso p/ cards 3D)
 	local modal = Instance.new("Frame")
 	modal.Name = "MainModal"
-	modal.Size = UDim2.fromOffset(440, 380)
-	modal.Position = UDim2.new(0.5, -220, 0.5, -190)
-	modal.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	modal.Size = UDim2.fromOffset(486, 404)
+	modal.Position = UDim2.new(0.5, -243, 0.5, -202)
+	modal.BackgroundColor3 = SURFACE_DARK
+	modal.BackgroundTransparency = 0.05
 	modal.Visible = false
 	modal.Parent = screenGui
-	local mCorner = Instance.new("UICorner")
-	mCorner.CornerRadius = UDim.new(0, 14)
-	mCorner.Parent = modal
-	local mStroke = Instance.new("UIStroke")
-	mStroke.Color = Color3.fromRGB(99, 102, 241)
-	mStroke.Thickness = 2
-	mStroke.Parent = modal
+	styleGlass(modal, 16, Color3.fromRGB(56, 189, 248), 0.35)
 	modalFrame = modal
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -56, 0, 40)
-	title.Position = UDim2.fromOffset(14, 6)
+	title.Size = UDim2.new(1, -56, 0, 42)
+	title.Position = UDim2.fromOffset(16, 6)
 	title.BackgroundTransparency = 1
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Font = Enum.Font.GothamBold
@@ -682,12 +843,12 @@ local function buildHud(): ()
 	title.Parent = modal
 	modalTitle = title
 
-	makeActionButton(
+	makePillButton(
 		modal,
 		"✕",
-		Color3.fromRGB(220, 38, 38),
-		UDim2.fromOffset(34, 34),
-		UDim2.new(1, -42, 0, 8),
+		Color3.fromRGB(51, 65, 85),
+		UDim2.fromOffset(32, 32),
+		UDim2.new(1, -42, 0, 10),
 		function()
 			modal.Visible = false
 			activeModal = nil
@@ -695,17 +856,16 @@ local function buildHud(): ()
 	)
 
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -20, 1, -58)
-	scroll.Position = UDim2.fromOffset(10, 50)
+	scroll.Size = UDim2.new(1, -24, 1, -60)
+	scroll.Position = UDim2.fromOffset(12, 50)
 	scroll.BackgroundTransparency = 1
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	scroll.ScrollBarThickness = 6
+	scroll.ScrollBarThickness = 5
+	scroll.ScrollBarImageColor3 = Color3.fromRGB(100, 116, 139)
 	scroll.Parent = modal
-	local sLayout = Instance.new("UIListLayout")
-	sLayout.Padding = UDim.new(0, 8)
-	sLayout.Parent = scroll
 	modalScroll = scroll
+	ensureListLayout()
 end
 
 function HUDController.Init(): ()

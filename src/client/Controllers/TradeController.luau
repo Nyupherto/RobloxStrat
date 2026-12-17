@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
+local ViewportPreview = require(script.Parent.Parent.Util.ViewportPreview)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
@@ -169,24 +170,35 @@ local function renderTradeUI(): ()
 	for guid, relic in pairs(profile.Inventory.Relics) do
 		local def = RelicsConfig.ById[relic.RelicId]
 		if def then
+			local rarityHex = RelicsConfig.RarityColors[def.Rarity] or "#94A3B8"
 			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, -8, 0, 44)
+			row.Size = UDim2.new(1, -8, 0, 56)
 			row.BackgroundColor3 = if offeredSet[guid]
-				then Color3.fromRGB(30, 64, 175)
-				else Color3.fromRGB(30, 41, 59)
+				then Color3.fromRGB(30, 58, 138)
+				else Color3.fromRGB(19, 29, 49)
 			row.Parent = contentScroll
 			local rc = Instance.new("UICorner")
-			rc.CornerRadius = UDim.new(0, 8)
+			rc.CornerRadius = UDim.new(0, 10)
 			rc.Parent = row
 
+			ViewportPreview.CreateRelicIcon(
+				row,
+				relic.RelicId,
+				relic.MutationId,
+				false,
+				UDim2.fromOffset(42, 42),
+				UDim2.fromOffset(7, 7),
+				rarityHex
+			)
+
 			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -110, 1, 0)
-			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.Size = UDim2.new(1, -162, 1, 0)
+			lbl.Position = UDim2.fromOffset(56, 0)
 			lbl.BackgroundTransparency = 1
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
 			lbl.Font = Enum.Font.GothamBold
 			lbl.TextSize = 12
-			lbl.TextColor3 = Color3.fromRGB(248, 250, 252)
+			lbl.TextColor3 = Color3.fromHex(rarityHex)
 			lbl.Text = `{def.Name} ({string.format("%.1fkg", relic.WeightKg)})`
 			lbl.Parent = row
 
@@ -196,8 +208,8 @@ local function renderTradeUI(): ()
 				if offeredSet[guid]
 					then Color3.fromRGB(217, 119, 6)
 					else Color3.fromRGB(22, 163, 74),
-				UDim2.fromOffset(90, 30),
-				UDim2.new(1, -98, 0.5, -15),
+				UDim2.fromOffset(90, 32),
+				UDim2.new(1, -98, 0.5, -16),
 				function()
 					Remotes.Get("TradeAction"):FireServer("ToggleOffer", guid)
 				end
@@ -225,7 +237,7 @@ function TradeController.Start(): ()
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "TradeUI"
 	screenGui.ResetOnSpawn = false
-	screenGui.IgnoreGuiInset = true
+	screenGui.IgnoreGuiInset = false
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 

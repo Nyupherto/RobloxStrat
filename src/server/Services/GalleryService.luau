@@ -40,6 +40,7 @@ local function updateRaftSign(raftIndex: number, text: string): ()
 	local title = if signGui then signGui:FindFirstChild("Title") else nil
 	if title and title:IsA("TextLabel") then
 		title.Text = text
+		title.Visible = text ~= ""
 	end
 end
 
@@ -97,7 +98,7 @@ local function releaseRaft(player: Player): ()
 	if raftIndex then
 		raftIndexToPlayer[raftIndex] = nil
 		playerToRaftIndex[player] = nil
-		updateRaftSign(raftIndex, `Galeria Livre #{raftIndex}`)
+		updateRaftSign(raftIndex, "")
 		Remotes.Get("GallerySync"):FireAllClients({
 			RaftIndex = raftIndex,
 			OwnerName = nil,

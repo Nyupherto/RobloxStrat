@@ -207,44 +207,73 @@ local function applyHeldRelicVisual(player: Player, relic: RelicInstance?): ()
 	local relicsFolder = if assets then assets:FindFirstChild("Relics") else nil
 	local template = if relicsFolder then relicsFolder:FindFirstChild(relic.RelicId) else nil
 
-	local visualPart: BasePart
-	if template and template:IsA("BasePart") then
-		visualPart = template:Clone()
-	else
-		visualPart = Instance.new("Part")
-		visualPart.Size = Vector3.new(1.8, 1.8, 1.8)
-		visualPart.Shape = Enum.PartType.Ball
-		visualPart.Color = Color3.fromHex(def.BaseColorHex)
-	end
-
-	-- Escala proporcional ao peso para gerar momento visual viral no Cais!
 	local avgWeight = math.max(1, (def.MinKg + def.MaxKg) * 0.5)
-	local scaleFactor = math.clamp((relic.WeightKg / avgWeight) ^ 0.45, 0.75, 2.8)
-	visualPart.Name = "HeldRelicVisual"
-	visualPart.Size = visualPart.Size * scaleFactor
-	visualPart.CanCollide = false
-	visualPart.Massless = true
-	visualPart.Anchored = false
+	local scaleFactor = math.clamp((relic.WeightKg / avgWeight) ^ 0.42, 0.72, 2.35)
+
+	local rootVisual: Instance
+	local primaryPart: BasePart
+	if template and template:IsA("Model") then
+		local cloned = template:Clone()
+		cloned.Name = "HeldRelicVisual"
+		cloned:ScaleTo(scaleFactor)
+		primaryPart = (cloned.PrimaryPart or cloned:FindFirstChildWhichIsA("BasePart")) :: BasePart
+		cloned:PivotTo(hand.CFrame * CFrame.new(0, 0, -1.6 * scaleFactor))
+		for _, d in ipairs(cloned:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CanCollide = false
+				d.Massless = true
+				d.Anchored = false
+				if d ~= primaryPart then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = primaryPart
+					w.Part1 = d
+					w.Parent = d
+				end
+			end
+		end
+		rootVisual = cloned
+	else
+		local fallback = Instance.new("Part")
+		fallback.Name = "HeldRelicVisual"
+		fallback.Size = Vector3.new(1.8, 1.8, 1.8) * scaleFactor
+		fallback.Shape = Enum.PartType.Ball
+		fallback.Color = Color3.fromHex(def.BaseColorHex)
+		fallback.CanCollide = false
+		fallback.Massless = true
+		fallback.Anchored = false
+		fallback.CFrame = hand.CFrame * CFrame.new(0, 0, -1.6 * scaleFactor)
+		rootVisual = fallback
+		primaryPart = fallback
+	end
 
 	if relic.MutationId then
 		local mut = MutationsConfig.ById[relic.MutationId]
 		if mut then
-			visualPart.Color = Color3.fromHex(mut.ColorHex)
-			visualPart.Material = mut.Material
+			local mutColor = Color3.fromHex(mut.ColorHex)
+			if rootVisual:IsA("BasePart") then
+				rootVisual.Color = mutColor
+				rootVisual.Material = mut.Material
+			else
+				for _, d in ipairs(rootVisual:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Color = mutColor
+						d.Material = mut.Material
+					end
+				end
+			end
 			local light = Instance.new("PointLight")
-			light.Color = Color3.fromHex(mut.ColorHex)
+			light.Color = mutColor
 			light.Range = mut.LightRange
 			light.Brightness = 2
-			light.Parent = visualPart
+			light.Parent = primaryPart
 		end
 	end
 
-	visualPart.CFrame = hand.CFrame * CFrame.new(0, 0, -1.2 - (visualPart.Size.Z * 0.45))
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = hand
-	weld.Part1 = visualPart
-	weld.Parent = visualPart
-	visualPart.Parent = character
+	weld.Part1 = primaryPart
+	weld.Parent = primaryPart
+	rootVisual.Parent = character
 end
 
 local function handleCast(player: Player, requestedZoneId: unknown): ()
