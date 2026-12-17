@@ -12,6 +12,10 @@ export type RemoteName =
 	| "SalvageComplete"
 	| "GalleryAction"
 	| "WeatherUpdate"
+	| "HoldRelicRequest"
+	| "SystemBroadcast"
+	| "FeedbackCue"
+	| "AdminCommand"
 
 local REMOTE_NAMES: { RemoteName } = {
 	"StateSnapshot",
@@ -20,6 +24,10 @@ local REMOTE_NAMES: { RemoteName } = {
 	"SalvageComplete",
 	"GalleryAction",
 	"WeatherUpdate",
+	"HoldRelicRequest",
+	"SystemBroadcast",
+	"FeedbackCue",
+	"AdminCommand",
 }
 
 local Remotes = {}

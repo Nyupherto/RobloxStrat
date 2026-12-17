@@ -2,19 +2,22 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local PolicyComplianceService = require(script.Parent.PolicyComplianceService)
+local TelemetryService = require(script.Parent.TelemetryService)
 
 type PlayerProfile = Types.PlayerProfile
+type CurrencyKind = Types.CurrencyKind
 
 local PROFILE_STORE_NAME = "AbyssalSalvage_PlayerData_v1"
 
 local function createDefaultProfile(): PlayerProfile
 	return {
-		SchemaVersion = 1,
+		SchemaVersion = 2,
 		Currency = {
 			Coins = 0,
 			Pearls = 0,
@@ -24,9 +27,12 @@ local function createDefaultProfile(): PlayerProfile
 			Rods = {
 				StarterProbe = true,
 			},
+			RodEnchants = {},
 			EquippedRod = "StarterProbe",
+			EquippedRelicGuid = nil,
 			MaxRelics = 50,
 		},
+		ActiveBoosts = {},
 		Gallery = {
 			Pedestals = {},
 			UnclaimedIncome = 0,
@@ -43,7 +49,7 @@ local function createDefaultProfile(): PlayerProfile
 			},
 			Level = 1,
 			XP = 0,
-			TutorialStep = 0,
+			TutorialStep = 1,
 		},
 		Entitlements = {
 			GiftedPasses = {},
@@ -54,6 +60,7 @@ local function createDefaultProfile(): PlayerProfile
 			LoginStreak = 1,
 			LastLoginDay = math.floor(os.time() / 86400),
 			RedeemedCodes = {},
+			AttributedSource = nil,
 			SeasonId = 1,
 			SeasonXP = 0,
 			ClaimedFreeTiers = {},
@@ -125,6 +132,9 @@ local function onPlayerAdded(player: Player): ()
 		memoryFallback[player] = profileData
 	end
 
+	-- Passo 1 do funil de onboarding no Creator Hub -> Analytics
+	TelemetryService.LogOnboardingStep(player, 1)
+
 	Remotes.Get("StateSnapshot"):FireClient(player, {
 		Profile = profileData,
 		Policy = policyFlags,
@@ -173,7 +183,13 @@ function DataService.GetProfileHandle(player: Player): any
 	return activeProfiles[player]
 end
 
-function DataService.AddCurrency(player: Player, currency: "Coins" | "Pearls", amount: number): boolean
+function DataService.AddCurrency(
+	player: Player,
+	currency: CurrencyKind,
+	amount: number,
+	transactionType: string?,
+	itemSku: string?
+): boolean
 	if not isValidPositiveAmount(amount) then
 		return false
 	end
@@ -190,10 +206,26 @@ function DataService.AddCurrency(player: Player, currency: "Coins" | "Pearls", a
 
 	data.Currency[currency] += rounded
 	Remotes.Get("StateDelta"):FireClient(player, "Currency", data.Currency)
+
+	TelemetryService.LogEconomy(
+		player,
+		Enum.AnalyticsEconomyFlowType.Source,
+		currency,
+		rounded,
+		data.Currency[currency],
+		transactionType or "Gameplay",
+		itemSku
+	)
 	return true
 end
 
-function DataService.SpendCurrency(player: Player, currency: "Coins" | "Pearls", amount: number): boolean
+function DataService.SpendCurrency(
+	player: Player,
+	currency: CurrencyKind,
+	amount: number,
+	transactionType: string?,
+	itemSku: string?
+): boolean
 	if not isValidPositiveAmount(amount) then
 		return false
 	end
@@ -210,6 +242,60 @@ function DataService.SpendCurrency(player: Player, currency: "Coins" | "Pearls",
 
 	data.Currency[currency] -= rounded
 	Remotes.Get("StateDelta"):FireClient(player, "Currency", data.Currency)
+
+	TelemetryService.LogEconomy(
+		player,
+		Enum.AnalyticsEconomyFlowType.Sink,
+		currency,
+		rounded,
+		data.Currency[currency],
+		transactionType or "Shop",
+		itemSku
+	)
+	return true
+end
+
+function DataService.SetTutorialStep(player: Player, step: number): ()
+	local data = DataService.GetData(player)
+	if not data then
+		return
+	end
+	if step > data.Progression.TutorialStep then
+		data.Progression.TutorialStep = step
+		Remotes.Get("StateDelta"):FireClient(player, "Progression", data.Progression)
+		TelemetryService.LogOnboardingStep(player, step)
+	end
+end
+
+function DataService.GrantGiftedPass(player: Player, passKey: string): boolean
+	local data = DataService.GetData(player)
+	if not data or type(passKey) ~= "string" or #passKey == 0 then
+		return false
+	end
+	data.Entitlements.GiftedPasses[passKey] = true
+	Remotes.Get("StateDelta"):FireClient(player, "Entitlements", data.Entitlements)
+	return true
+end
+
+-- Exclusivo para testes de conta zerada (FTUE) dentro do Roblox Studio
+function DataService.ResetProfileForDev(player: Player): boolean
+	if not RunService:IsStudio() then
+		return false
+	end
+
+	local fresh = createDefaultProfile()
+	local profile = activeProfiles[player]
+	if profile then
+		profile.Data = fresh
+		profile:Save()
+	else
+		memoryFallback[player] = fresh
+	end
+
+	Remotes.Get("StateSnapshot"):FireClient(player, {
+		Profile = fresh,
+		Policy = PolicyComplianceService.GetFlags(player),
+	})
 	return true
 end
 

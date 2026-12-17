@@ -1,6 +1,15 @@
 --!strict
 
 export type RelicOrigin = "Gameplay" | "Paid"
+export type CurrencyKind = "Coins" | "Pearls"
+export type BroadcastCategory = "MythicCatch" | "GlobalWeather" | "ServerBoost" | "System"
+export type FeedbackKind =
+	"Cast"
+	| "CatchCommon"
+	| "CatchRare"
+	| "CatchMythic"
+	| "Purchase"
+	| "Error"
 
 export type RelicInstance = {
 	Guid: string,
@@ -25,6 +34,17 @@ export type WeatherState = {
 	SummonedByUserId: number?,
 }
 
+export type SystemBroadcastPayload = {
+	Message: string,
+	Category: BroadcastCategory,
+	ColorHex: string?,
+}
+
+export type FeedbackEventPayload = {
+	Kind: FeedbackKind,
+	Intensity: number?,
+}
+
 export type PlayerProfile = {
 	SchemaVersion: number,
 	Currency: {
@@ -34,9 +54,12 @@ export type PlayerProfile = {
 	Inventory: {
 		Relics: { [string]: RelicInstance },
 		Rods: { [string]: boolean },
+		RodEnchants: { [string]: string }, -- RodId -> EnchantId (Coin Sink)
 		EquippedRod: string,
+		EquippedRelicGuid: string?, -- Hold Relic nas mãos do avatar (showcase viral)
 		MaxRelics: number,
 	},
+	ActiveBoosts: { [string]: number }, -- BoostId -> Unix expiry timestamp (Coin Sinks / Poções)
 	Gallery: {
 		Pedestals: { [string]: string },
 		UnclaimedIncome: number,
@@ -62,6 +85,7 @@ export type PlayerProfile = {
 		LoginStreak: number,
 		LastLoginDay: number,
 		RedeemedCodes: { [string]: boolean },
+		AttributedSource: string?, -- Código de campanha/criador de entrada (sem PII)
 		SeasonId: number,
 		SeasonXP: number,
 		ClaimedFreeTiers: { [string]: boolean },
