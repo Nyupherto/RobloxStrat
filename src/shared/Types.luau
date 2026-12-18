@@ -59,6 +59,7 @@ export type PlayerProfile = {
 	},
 	Inventory: {
 		Relics: { [string]: RelicInstance },
+		BoatCargo: { [string]: RelicInstance }, -- Relíquias guardadas no Baú do Barco!
 		Rods: { [string]: boolean },
 		RodEnchants: { [string]: string }, -- RodId -> EnchantId (Coin Sink)
 		EquippedRod: string,

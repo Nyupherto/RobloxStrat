@@ -53,51 +53,51 @@ local RARITY_DIFFICULTY_PROFILES: {
 } =
 	{
 		Common = {
-			BarBonus = 0.14,
-			TargetSpeed = 0.14,
-			PauseTime = 1.40,
-			GainRate = 0.40,
-			DrainRate = 0.04,
+			BarBonus = 0.03,
+			TargetSpeed = 0.25,
+			PauseTime = 0.72,
+			GainRate = 0.29,
+			DrainRate = 0.11,
 			TierLabel = "Fácil",
 		},
 		Uncommon = {
-			BarBonus = 0.08,
-			TargetSpeed = 0.20,
-			PauseTime = 1.10,
-			GainRate = 0.36,
-			DrainRate = 0.07,
+			BarBonus = -0.01,
+			TargetSpeed = 0.34,
+			PauseTime = 0.56,
+			GainRate = 0.27,
+			DrainRate = 0.14,
 			TierLabel = "Normal",
 		},
 		Rare = {
-			BarBonus = 0.03,
-			TargetSpeed = 0.28,
-			PauseTime = 0.85,
-			GainRate = 0.33,
-			DrainRate = 0.10,
+			BarBonus = -0.03,
+			TargetSpeed = 0.44,
+			PauseTime = 0.42,
+			GainRate = 0.25,
+			DrainRate = 0.17,
 			TierLabel = "Médio",
 		},
 		Epic = {
-			BarBonus = 0.00,
-			TargetSpeed = 0.38,
-			PauseTime = 0.65,
-			GainRate = 0.30,
-			DrainRate = 0.13,
+			BarBonus = -0.05,
+			TargetSpeed = 0.54,
+			PauseTime = 0.32,
+			GainRate = 0.23,
+			DrainRate = 0.20,
 			TierLabel = "Difícil",
 		},
 		Legendary = {
-			BarBonus = -0.02,
-			TargetSpeed = 0.48,
-			PauseTime = 0.48,
-			GainRate = 0.28,
-			DrainRate = 0.16,
+			BarBonus = -0.07,
+			TargetSpeed = 0.66,
+			PauseTime = 0.22,
+			GainRate = 0.21,
+			DrainRate = 0.23,
 			TierLabel = "Intenso",
 		},
 		Mythic = {
-			BarBonus = -0.04,
-			TargetSpeed = 0.58,
-			PauseTime = 0.35,
-			GainRate = 0.26,
-			DrainRate = 0.19,
+			BarBonus = -0.09,
+			TargetSpeed = 0.78,
+			PauseTime = 0.14,
+			GainRate = 0.19,
+			DrainRate = 0.26,
 			TierLabel = "Mítico",
 		},
 	}
@@ -663,7 +663,7 @@ local function handleCast(player: Player): ()
 	local rodDef = RodsConfig.ById[rodId] or RodsConfig.ById.StarterProbe
 	local diffProfile = RARITY_DIFFICULTY_PROFILES[pickedRelic.Rarity]
 		or RARITY_DIFFICULTY_PROFILES.Common
-	local calibratedBarSize = math.clamp(barSize + diffProfile.BarBonus, 0.22, 0.74)
+	local calibratedBarSize = math.clamp(barSize + diffProfile.BarBonus, 0.18, 0.58)
 
 	Remotes.Get("SalvageCast"):FireClient(player, {
 		Token = token,

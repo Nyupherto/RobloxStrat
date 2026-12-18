@@ -24,17 +24,16 @@ local function createDefaultProfile(): PlayerProfile
 		},
 		Inventory = {
 			Relics = {},
+			BoatCargo = {},
 			Rods = {
 				StarterProbe = true,
 			},
 			RodEnchants = {},
 			EquippedRod = "StarterProbe",
-			Boats = {
-				WoodSkiff = true,
-			},
-			EquippedBoat = "WoodSkiff",
+			Boats = {},
+			EquippedBoat = "",
 			EquippedRelicGuid = nil,
-			MaxRelics = 50,
+			MaxRelics = 6,
 		},
 		ActiveBoosts = {},
 		Gallery = {
@@ -138,10 +137,13 @@ local function onPlayerAdded(player: Player): ()
 		activeProfiles[player] = profile
 		profileData = profile.Data :: PlayerProfile
 		if not profileData.Inventory.Boats then
-			profileData.Inventory.Boats = { WoodSkiff = true }
+			profileData.Inventory.Boats = {}
 		end
-		if not profileData.Inventory.EquippedBoat then
-			profileData.Inventory.EquippedBoat = "WoodSkiff"
+		if profileData.Inventory.EquippedBoat == nil then
+			profileData.Inventory.EquippedBoat = ""
+		end
+		if not profileData.Inventory.BoatCargo then
+			profileData.Inventory.BoatCargo = {}
 		end
 	else
 		profileData = createDefaultProfile()

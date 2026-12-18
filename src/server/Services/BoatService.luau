@@ -15,6 +15,7 @@ type ActiveBoat = {
 	Model: Model,
 	Hull: BasePart,
 	Seat: VehicleSeat,
+	CargoLabel: TextLabel?,
 	LinearVel: LinearVelocity,
 	AngularVel: AngularVelocity,
 	WakeEmitter: ParticleEmitter?,
@@ -25,9 +26,38 @@ local BoatService = {}
 
 local BOAT_TAG = "AbyssalBoat"
 local WATER_SURFACE_Y = 0.55
+local CARGO_INTERACT_RANGE = 30
 
 local activeBoats: { [Player]: ActiveBoat } = {}
 local passChecker: ((player: Player, passKey: string) -> boolean)? = nil
+
+local function countMap(t: { [string]: any }): number
+	local n = 0
+	for _ in pairs(t) do
+		n += 1
+	end
+	return n
+end
+
+local function updateBoatCargoLabel(player: Player): ()
+	local boat = activeBoats[player]
+	local data = DataService.GetData(player)
+	if not boat or not boat.CargoLabel or not data then
+		return
+	end
+	local used = countMap(data.Inventory.BoatCargo)
+	boat.CargoLabel.Text = `📦 Baú: {used}/{boat.Def.CargoCapacity}`
+end
+
+local function isNearOwnBoat(player: Player): boolean
+	local boat = activeBoats[player]
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not boat or not boat.Hull.Parent or not root or not root:IsA("BasePart") then
+		return false
+	end
+	return (root.Position - boat.Hull.Position).Magnitude <= CARGO_INTERACT_RANGE
+end
 
 function BoatService.SetPassChecker(fn: (player: Player, passKey: string) -> boolean): ()
 	passChecker = fn
@@ -252,6 +282,128 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	CollectionService:AddTag(seat, BOAT_TAG)
 	weldParts(hull, seat)
 
+	-- Baú de Carga físico na proa do barco (armazena relíquias extras para levar ao Porto!)
+	local chest = Instance.new("Part")
+	chest.Name = "BoatCargoChest"
+	chest.Size = Vector3.new(2.8, 1.8, 2.0)
+	chest.CFrame = spawnCF * CFrame.new(0, (sz.Y + 0.8) * 0.5 + 1.1, -sz.Z * 0.24)
+	chest.Color = Color3.fromRGB(118, 72, 34)
+	chest.Material = Enum.Material.WoodPlanks
+	chest.Massless = true
+	chest.Parent = model
+	CollectionService:AddTag(chest, BOAT_TAG)
+	weldParts(hull, chest)
+
+	local chestBand = Instance.new("Part")
+	chestBand.Name = "ChestGoldBand"
+	chestBand.Size = Vector3.new(2.9, 0.32, 2.1)
+	chestBand.CFrame = chest.CFrame * CFrame.new(0, 0.45, 0)
+	chestBand.Color = Color3.fromRGB(250, 204, 21)
+	chestBand.Material = Enum.Material.Metal
+	chestBand.CanCollide = false
+	chestBand.Massless = true
+	chestBand.Parent = model
+	weldParts(hull, chestBand)
+
+	local cargoGui = Instance.new("BillboardGui")
+	cargoGui.Size = UDim2.fromOffset(120, 28)
+	cargoGui.StudsOffset = Vector3.new(0, 2.2, 0)
+	cargoGui.MaxDistance = 42
+	cargoGui.AlwaysOnTop = false
+	cargoGui.Parent = chest
+
+	local cargoLbl = Instance.new("TextLabel")
+	cargoLbl.Size = UDim2.fromScale(1, 1)
+	cargoLbl.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
+	cargoLbl.BackgroundTransparency = 0.2
+	cargoLbl.Font = Enum.Font.GothamBold
+	cargoLbl.TextSize = 12
+	cargoLbl.TextColor3 = Color3.fromRGB(250, 204, 21)
+	cargoLbl.Text = `📦 Baú: 0/{def.CargoCapacity}`
+	cargoLbl.Parent = cargoGui
+	local cCorner = Instance.new("UICorner")
+	cCorner.CornerRadius = UDim.new(0, 8)
+	cCorner.Parent = cargoLbl
+
+	local chestPrompt = Instance.new("ProximityPrompt")
+	chestPrompt.Name = "BoatCargoPrompt"
+	chestPrompt.ObjectText = `Baú do {def.Name}`
+	chestPrompt.ActionText = "Guardar / Retirar Relíquias"
+	chestPrompt.MaxActivationDistance = 12
+	chestPrompt.HoldDuration = 0
+	chestPrompt.RequiresLineOfSight = false
+	chestPrompt.Parent = chest
+
+	chestPrompt.Triggered:Connect(function(triggerPlayer: Player)
+		if triggerPlayer ~= player then
+			return
+		end
+		local pData = DataService.GetData(player)
+		if not pData then
+			return
+		end
+		local invCount = DataService.CountRelics(player)
+		local cargoCount = countMap(pData.Inventory.BoatCargo)
+		local nearPort = hull.Position.Z > -70
+
+		-- Perto do Porto com espaço na mochila -> retira do barco p/ vender! Em alto mar -> guarda no barco!
+		if nearPort and cargoCount > 0 and invCount < pData.Inventory.MaxRelics then
+			local moved = 0
+			for guid, relic in pairs(pData.Inventory.BoatCargo) do
+				if DataService.CountRelics(player) >= pData.Inventory.MaxRelics then
+					break
+				end
+				pData.Inventory.Relics[guid] = relic
+				pData.Inventory.BoatCargo[guid] = nil
+				moved += 1
+			end
+			if moved > 0 then
+				DataService.PushSnapshot(player)
+				updateBoatCargoLabel(player)
+				Remotes.Get("SalvageResult"):FireClient(player, {
+					Status = "Info",
+					Message = `📦 Retirou {moved} relíquia(s) do Baú do Barco p/ sua Mochila! Leve ao Mercador.`,
+				})
+			end
+		elseif invCount > 0 and cargoCount < def.CargoCapacity then
+			local moved = 0
+			for guid, relic in pairs(pData.Inventory.Relics) do
+				if countMap(pData.Inventory.BoatCargo) >= def.CargoCapacity then
+					break
+				end
+				if not relic.Locked then
+					pData.Inventory.BoatCargo[guid] = relic
+					pData.Inventory.Relics[guid] = nil
+					if pData.Inventory.EquippedRelicGuid == guid then
+						pData.Inventory.EquippedRelicGuid = nil
+					end
+					moved += 1
+				end
+			end
+			if moved > 0 then
+				DataService.SetTutorialStep(player, 5)
+				DataService.PushSnapshot(player)
+				updateBoatCargoLabel(player)
+				Remotes.Get("SalvageResult"):FireClient(player, {
+					Status = "Info",
+					Message = `📦 Guardou {moved} relíquia(s) no Baú do Barco ({countMap(
+						pData.Inventory.BoatCargo
+					)}/{def.CargoCapacity})!`,
+				})
+			else
+				Remotes.Get("SalvageResult"):FireClient(player, {
+					Status = "Error",
+					Message = "Nenhuma relíquia desbloqueada para guardar (ou baú cheio).",
+				})
+			end
+		else
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Info",
+				Message = `📦 Baú do Barco: {cargoCount}/{def.CargoCapacity} · Mochila: {invCount}/{pData.Inventory.MaxRelics}.`,
+			})
+		end
+	end)
+
 	-- Attachments & Constraints para deslizar suave sobre a superfície da água (Y fixo, sem virar!)
 	local centerAtt = Instance.new("Attachment")
 	centerAtt.Name = "BoatPhysicsAtt"
@@ -299,6 +451,7 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 		Model = model,
 		Hull = hull,
 		Seat = seat,
+		CargoLabel = cargoLbl,
 		LinearVel = linearVel,
 		AngularVel = angularVel,
 		WakeEmitter = wake,
@@ -321,11 +474,23 @@ local function spawnBoatForPlayer(player: Player): ()
 		return
 	end
 
-	local boatId = data.Inventory.EquippedBoat or "WoodSkiff"
-	local def = BoatsConfig.ById[boatId] or BoatsConfig.ById.WoodSkiff
+	local boatId = data.Inventory.EquippedBoat
+	local def = if type(boatId) == "string" and data.Inventory.Boats[boatId]
+		then BoatsConfig.ById[boatId]
+		else nil
+	if not def then
+		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.8 })
+		Remotes.Get("SalvageResult"):FireClient(player, {
+			Status = "Error",
+			Message = "⛵ Você ainda não possui barco! Junte 150💰 e compre o Bote do Pescador em '⛵ Barcos'.",
+		})
+		return
+	end
+
 	local spawnCF = findWaterSpawnCFrame(player)
 	local active = buildBoatModel(player, def, spawnCF)
 	activeBoats[player] = active
+	updateBoatCargoLabel(player)
 
 	-- Posiciona o jogador diretamente no assento do barco para navegar na hora!
 	local character = player.Character
@@ -380,11 +545,12 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 		end
 		data.Inventory.Boats[def.Id] = true
 		data.Inventory.EquippedBoat = def.Id
+		DataService.SetTutorialStep(player, 4)
 		DataService.PushSnapshot(player)
 		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 1 })
 		Remotes.Get("SalvageResult"):FireClient(player, {
 			Status = "Info",
-			Message = `⛵ Você comprou e equipou: {def.Name}!`,
+			Message = `⛵ Você comprou e equipou: {def.Name}! Clique em ⛵ Barco para navegar.`,
 		})
 	elseif action == "Equip" and type(payload) == "string" then
 		if data.Inventory.Boats[payload] then
@@ -394,6 +560,100 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 				despawnBoat(player)
 				spawnBoatForPlayer(player)
 			end
+		end
+	elseif action == "StoreAll" or action == "StoreRelic" then
+		if not isNearOwnBoat(player) then
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = "⛵ Aproxime-se do seu barco lançado na água para guardar carga no Baú!",
+			})
+			return
+		end
+		local boat = activeBoats[player]
+		if not boat then
+			return
+		end
+		local cap = boat.Def.CargoCapacity
+		local moved = 0
+		if action == "StoreRelic" and type(payload) == "string" then
+			local relic = data.Inventory.Relics[payload]
+			if relic and not relic.Locked and countMap(data.Inventory.BoatCargo) < cap then
+				data.Inventory.BoatCargo[payload] = relic
+				data.Inventory.Relics[payload] = nil
+				if data.Inventory.EquippedRelicGuid == payload then
+					data.Inventory.EquippedRelicGuid = nil
+				end
+				moved = 1
+			end
+		else
+			for guid, relic in pairs(data.Inventory.Relics) do
+				if countMap(data.Inventory.BoatCargo) >= cap then
+					break
+				end
+				if not relic.Locked then
+					data.Inventory.BoatCargo[guid] = relic
+					data.Inventory.Relics[guid] = nil
+					if data.Inventory.EquippedRelicGuid == guid then
+						data.Inventory.EquippedRelicGuid = nil
+					end
+					moved += 1
+				end
+			end
+		end
+		if moved > 0 then
+			DataService.SetTutorialStep(player, 5)
+			DataService.PushSnapshot(player)
+			updateBoatCargoLabel(player)
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Info",
+				Message = `📦 Guardou {moved} relíquia(s) no Baú do Barco ({countMap(
+					data.Inventory.BoatCargo
+				)}/{cap})!`,
+			})
+		else
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = `Baú do Barco cheio ({countMap(data.Inventory.BoatCargo)}/{cap}) ou mochila vazia.`,
+			})
+		end
+	elseif action == "TakeAll" or action == "TakeRelic" then
+		if not isNearOwnBoat(player) then
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = "⛵ Aproxime-se do seu barco para retirar relíquias do Baú!",
+			})
+			return
+		end
+		local moved = 0
+		if action == "TakeRelic" and type(payload) == "string" then
+			local relic = data.Inventory.BoatCargo[payload]
+			if relic and DataService.CountRelics(player) < data.Inventory.MaxRelics then
+				data.Inventory.Relics[payload] = relic
+				data.Inventory.BoatCargo[payload] = nil
+				moved = 1
+			end
+		else
+			for guid, relic in pairs(data.Inventory.BoatCargo) do
+				if DataService.CountRelics(player) >= data.Inventory.MaxRelics then
+					break
+				end
+				data.Inventory.Relics[guid] = relic
+				data.Inventory.BoatCargo[guid] = nil
+				moved += 1
+			end
+		end
+		if moved > 0 then
+			DataService.PushSnapshot(player)
+			updateBoatCargoLabel(player)
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Info",
+				Message = `📦 Retirou {moved} relíquia(s) do Barco para a Mochila! Agora leve ao Mercador.`,
+			})
+		else
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = "Mochila cheia! Venda primeiro no Mercador e volte ao barco para pegar o resto.",
+			})
 		end
 	end
 end

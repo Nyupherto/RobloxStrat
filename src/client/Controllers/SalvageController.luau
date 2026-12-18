@@ -29,6 +29,39 @@ local toastStroke: UIStroke? = nil
 
 local ftueBeam: Beam? = nil
 local ftueTargetPart: Part? = nil
+local guidePopupFrame: Frame? = nil
+local guidePopupTitle: TextLabel? = nil
+local guidePopupDesc: TextLabel? = nil
+local guideDismissedStep: number = 0
+local lastBeamProximityCheck = 0
+
+local GUIDE_STEPS: { [number]: { Title: string, Desc: string, TargetPos: Vector3? } } = {
+	[1] = {
+		Title = "🎯 1/5 · Pesque no Píer",
+		Desc = "Vá até a borda do Cais e clique em LANÇAR SONDA na água.",
+		TargetPos = Vector3.new(0, 5.4, -50),
+	},
+	[2] = {
+		Title = "🎯 2/5 · Venda no Mercador",
+		Desc = "Sua mochila leva 6 relíquias. Venda no Mercador à esquerda!",
+		TargetPos = Vector3.new(-25, 7.6, 10),
+	},
+	[3] = {
+		Title = "🎯 3/5 · Compre seu 1º Barco",
+		Desc = "Junte 150💰 e compre o Bote em '⛵ Barcos' p/ ir a outros mares.",
+		TargetPos = nil,
+	},
+	[4] = {
+		Title = "🎯 4/5 · Use o Baú do Barco",
+		Desc = "Clique em ⛵ Barco, pesque e guarde carga extra no Baú do barco!",
+		TargetPos = Vector3.new(18, 3.2, -24),
+	},
+	[5] = {
+		Title = "🎯 5/5 · Desbloqueie o Portão",
+		Desc = "Navegue ao Sul até o Portão de Coral para abrir o próximo mar!",
+		TargetPos = Vector3.new(0, 8.0, -206),
+	},
+}
 
 local activeToken: string? = nil
 local isCastingAnim = false
@@ -69,24 +102,36 @@ local function updateFtueBeam(): ()
 	local profile = StateController.GetProfile()
 	local character = localPlayer.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not profile or not root or not root:IsA("BasePart") then
+	if not profile then
 		return
 	end
 
 	local step = profile.Progression.TutorialStep
-	if step >= 5 then
+	local guideInfo = GUIDE_STEPS[step]
+
+	-- Atualiza pop-up lateral não-invasivo de progressão inicial
+	if guidePopupFrame and guidePopupTitle and guidePopupDesc then
+		if guideInfo and guideDismissedStep ~= step then
+			guidePopupTitle.Text = guideInfo.Title
+			guidePopupDesc.Text = guideInfo.Desc
+			guidePopupFrame.Visible = true
+		else
+			guidePopupFrame.Visible = false
+		end
+	end
+
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+
+	if not guideInfo or not guideInfo.TargetPos then
 		if ftueBeam then
 			ftueBeam.Enabled = false
 		end
 		return
 	end
 
-	local targetPosition = Vector3.new(0, 5.4, -50)
-	if step == 3 then
-		targetPosition = Vector3.new(-25, 7.6, 10)
-	elseif step == 4 then
-		targetPosition = Vector3.new(62, 5.6, 34)
-	end
+	local targetPosition = guideInfo.TargetPos
 
 	if not ftueTargetPart then
 		local part = Instance.new("Part")
@@ -118,11 +163,11 @@ local function updateFtueBeam(): ()
 	if not ftueBeam then
 		local beam = Instance.new("Beam")
 		beam.Name = "FTUEGuideBeam"
-		beam.Width0 = 0.55
-		beam.Width1 = 0.55
+		beam.Width0 = 0.45
+		beam.Width1 = 0.45
 		beam.Color = ColorSequence.new(Color3.fromRGB(56, 189, 248))
-		beam.Transparency = NumberSequence.new(0.25)
-		beam.LightEmission = 1
+		beam.Transparency = NumberSequence.new(0.28)
+		beam.LightEmission = 0.9
 		beam.FaceCamera = true
 		beam.Parent = workspace
 		ftueBeam = beam
@@ -131,7 +176,9 @@ local function updateFtueBeam(): ()
 	local beam = ftueBeam :: Beam
 	beam.Attachment0 = rootAtt :: Attachment
 	beam.Attachment1 = (ftueTargetPart :: Part):FindFirstChild("TargetAtt") :: Attachment
-	beam.Enabled = true
+	-- Some automaticamente quando o jogador chega perto do objetivo (<= 16 studs)!
+	local dist = (root.Position - targetPosition).Magnitude
+	beam.Enabled = dist > 16
 end
 
 local function buildMobileFriendlyUI(): ()
@@ -318,6 +365,80 @@ local function buildMobileFriendlyUI(): ()
 	fillCorner.CornerRadius = UDim.new(1, 0)
 	fillCorner.Parent = fill
 	progressFill = fill
+
+	-- Pop-up lateral discreto de Progressão Inicial (canto superior direito, não invasivo)
+	local gFrame = Instance.new("Frame")
+	gFrame.Name = "OnboardingPopup"
+	gFrame.Size = UDim2.fromOffset(238, 78)
+	gFrame.Position = UDim2.new(1, -252, 0, 126)
+	gFrame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
+	gFrame.BackgroundTransparency = 0.14
+	gFrame.Visible = false
+	gFrame.Parent = screenGui
+
+	local gCorner = Instance.new("UICorner")
+	gCorner.CornerRadius = UDim.new(0, 12)
+	gCorner.Parent = gFrame
+	local gStroke = Instance.new("UIStroke")
+	gStroke.Color = Color3.fromRGB(56, 189, 248)
+	gStroke.Transparency = 0.35
+	gStroke.Thickness = 1.4
+	gStroke.Parent = gFrame
+
+	local gAccent = Instance.new("Frame")
+	gAccent.Size = UDim2.new(0, 4, 0.68, 0)
+	gAccent.Position = UDim2.new(0, 6, 0.16, 0)
+	gAccent.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+	gAccent.BorderSizePixel = 0
+	gAccent.Parent = gFrame
+	local gaCorner = Instance.new("UICorner")
+	gaCorner.CornerRadius = UDim.new(1, 0)
+	gaCorner.Parent = gAccent
+
+	local gTitle = Instance.new("TextLabel")
+	gTitle.Size = UDim2.new(1, -44, 0, 22)
+	gTitle.Position = UDim2.fromOffset(16, 8)
+	gTitle.BackgroundTransparency = 1
+	gTitle.TextXAlignment = Enum.TextXAlignment.Left
+	gTitle.Font = Enum.Font.GothamBold
+	gTitle.TextSize = 12
+	gTitle.TextColor3 = Color3.fromRGB(125, 211, 252)
+	gTitle.Text = ""
+	gTitle.Parent = gFrame
+
+	local gDesc = Instance.new("TextLabel")
+	gDesc.Size = UDim2.new(1, -24, 0, 40)
+	gDesc.Position = UDim2.fromOffset(16, 30)
+	gDesc.BackgroundTransparency = 1
+	gDesc.TextXAlignment = Enum.TextXAlignment.Left
+	gDesc.TextYAlignment = Enum.TextYAlignment.Top
+	gDesc.TextWrapped = true
+	gDesc.Font = Enum.Font.Gotham
+	gDesc.TextSize = 11
+	gDesc.TextColor3 = Color3.fromRGB(226, 232, 240)
+	gDesc.Text = ""
+	gDesc.Parent = gFrame
+
+	local gClose = Instance.new("TextButton")
+	gClose.Size = UDim2.fromOffset(22, 22)
+	gClose.Position = UDim2.new(1, -28, 0, 6)
+	gClose.BackgroundTransparency = 1
+	gClose.Font = Enum.Font.GothamBold
+	gClose.TextSize = 12
+	gClose.TextColor3 = Color3.fromRGB(148, 163, 184)
+	gClose.Text = "✕"
+	gClose.Parent = gFrame
+	gClose.Activated:Connect(function()
+		local prof = StateController.GetProfile()
+		if prof then
+			guideDismissedStep = prof.Progression.TutorialStep
+		end
+		gFrame.Visible = false
+	end)
+
+	guidePopupFrame = gFrame
+	guidePopupTitle = gTitle
+	guidePopupDesc = gDesc
 end
 
 local function spawnWaterSplashVFX(impactPos: Vector3, accentColor: Color3): ()
@@ -517,9 +638,9 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 	barPos = 0.5
 	barVelocity = 0
 	targetPos = 0.5
-	targetGoal = 0.62
-	targetPauseRemaining = 0.45
-	progress = 0.34
+	targetGoal = 0.68
+	targetPauseRemaining = 0.30
+	progress = 0.24
 	elapsedMinigame = 0
 	isCastingAnim = false
 
@@ -556,16 +677,36 @@ local function finishMinigame(succeeded: boolean): ()
 end
 
 local function onRenderStep(dt: number): ()
+	-- Atualiza visibilidade do Beam guia por proximidade (a cada 0.2s — some ao chegar no objetivo!)
+	lastBeamProximityCheck += dt
+	if lastBeamProximityCheck >= 0.2 then
+		lastBeamProximityCheck = 0
+		if ftueBeam and ftueTargetPart then
+			local character = localPlayer.Character
+			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if root and root:IsA("BasePart") then
+				local prof = StateController.GetProfile()
+				local step = if prof then prof.Progression.TutorialStep else 99
+				local hasTarget = GUIDE_STEPS[step] ~= nil and GUIDE_STEPS[step].TargetPos ~= nil
+				if hasTarget then
+					ftueBeam.Enabled = (root.Position - ftueTargetPart.Position).Magnitude > 16
+				else
+					ftueBeam.Enabled = false
+				end
+			end
+		end
+	end
+
 	if not activeToken then
 		return
 	end
 
 	elapsedMinigame += dt
 
-	-- Física com amortecimento natural (zero efeito "gelo escorregadio"!)
-	local accel = if isHoldingInput then 3.2 else -2.7
-	barVelocity = barVelocity * math.exp(-7.5 * dt) + accel * dt
-	barVelocity = math.clamp(barVelocity, -0.95, 0.95)
+	-- Física responsiva com amortecimento equilibrado (desafiador e justo!)
+	local accel = if isHoldingInput then 3.0 else -2.6
+	barVelocity = barVelocity * math.exp(-6.5 * dt) + accel * dt
+	barVelocity = math.clamp(barVelocity, -1.05, 1.05)
 	barPos += barVelocity * dt
 
 	local halfBar = barSize * 0.5

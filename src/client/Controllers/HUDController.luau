@@ -149,17 +149,31 @@ local function renderModalContent(): ()
 
 	if activeModal == "Inventory" then
 		ensureListLayout()
-		modalTitle.Text = "🎒 Mochila de Relíquias"
+		local invCount = 0
+		for _ in pairs(profile.Inventory.Relics) do
+			invCount += 1
+		end
+		modalTitle.Text = `🎒 Mochila ({invCount}/{profile.Inventory.MaxRelics})`
 
 		local topCard = makeRowCard(modalScroll, 48, Color3.fromRGB(34, 197, 94))
 		makePillButton(
 			topCard,
-			"💰 Vender Todas (Desbloqueadas)",
+			"💰 Vender Todas",
 			Color3.fromRGB(22, 163, 74),
-			UDim2.new(1, -16, 0, 34),
+			UDim2.new(0.5, -12, 0, 34),
 			UDim2.fromOffset(8, 7),
 			function()
 				Remotes.Get("ShopAction"):FireServer("SellAllUnlocked")
+			end
+		)
+		makePillButton(
+			topCard,
+			"📦 Guardar no Barco",
+			Color3.fromRGB(2, 132, 199),
+			UDim2.new(0.5, -12, 0, 34),
+			UDim2.new(0.5, 4, 0, 7),
+			function()
+				Remotes.Get("BoatAction"):FireServer("StoreAll")
 			end
 		)
 
@@ -272,28 +286,40 @@ local function renderModalContent(): ()
 		end
 	elseif activeModal == "Boats" then
 		ensureListLayout()
-		modalTitle.Text = "⛵ Marina & Barcos Pilotáveis"
+		local ownedBoats = profile.Inventory.Boats or {}
+		local equippedBoat = profile.Inventory.EquippedBoat or ""
+		local boatCargo = profile.Inventory.BoatCargo or {}
+		local activeBoatDef = BoatsConfig.ById[equippedBoat]
+		local cargoUsed = 0
+		for _ in pairs(boatCargo) do
+			cargoUsed += 1
+		end
+		local cargoCap = if activeBoatDef then activeBoatDef.CargoCapacity else 0
 
-		local tipCard = makeRowCard(modalScroll, 56, Color3.fromRGB(56, 189, 248))
+		modalTitle.Text = `⛵ Barcos & Baú de Carga ({cargoUsed}/{cargoCap})`
+
+		-- Card de Controle Rápido: Lançar Barco + Guardar/Retirar Carga
+		local tipCard = makeRowCard(modalScroll, 88, Color3.fromRGB(56, 189, 248))
 		local tipLbl = Instance.new("TextLabel")
-		tipLbl.Size = UDim2.new(1, -138, 1, -8)
-		tipLbl.Position = UDim2.fromOffset(12, 4)
+		tipLbl.Size = UDim2.new(1, -24, 0, 34)
+		tipLbl.Position = UDim2.fromOffset(12, 6)
 		tipLbl.BackgroundTransparency = 1
 		tipLbl.TextXAlignment = Enum.TextXAlignment.Left
 		tipLbl.TextWrapped = true
 		tipLbl.Font = Enum.Font.GothamMedium
 		tipLbl.TextSize = 11
 		tipLbl.TextColor3 = Color3.fromRGB(186, 230, 253)
-		tipLbl.Text =
-			"Lance seu barco para navegar até Eventos em mar aberto! Pule no deque para pescar sobre o barco."
+		tipLbl.Text = if activeBoatDef
+			then `Barco equipado: {activeBoatDef.Name} ({cargoUsed}/{cargoCap} no Baú). Guarde relíquias no barco, venda sua mochila e volte p/ buscar o resto!`
+			else "Compre seu 1º barco abaixo (150💰) para navegar até outros mares e carregar relíquias extras!"
 		tipLbl.Parent = tipCard
 
 		makePillButton(
 			tipCard,
 			"⛵ Lançar/Guardar",
 			Color3.fromRGB(2, 132, 199),
-			UDim2.fromOffset(118, 34),
-			UDim2.new(1, -126, 0.5, -17),
+			UDim2.new(0.33, -8, 0, 32),
+			UDim2.fromOffset(8, 48),
 			function()
 				Remotes.Get("BoatAction"):FireServer("ToggleSpawn")
 				if modalFrame then
@@ -302,9 +328,58 @@ local function renderModalContent(): ()
 				end
 			end
 		)
+		makePillButton(
+			tipCard,
+			"⬇️ Guardar Tudo",
+			Color3.fromRGB(14, 116, 144),
+			UDim2.new(0.33, -8, 0, 32),
+			UDim2.new(0.33, 4, 0, 48),
+			function()
+				Remotes.Get("BoatAction"):FireServer("StoreAll")
+			end
+		)
+		makePillButton(
+			tipCard,
+			"⬆️ Retirar p/ Mochila",
+			Color3.fromRGB(22, 163, 74),
+			UDim2.new(0.34, -10, 0, 32),
+			UDim2.new(0.66, 4, 0, 48),
+			function()
+				Remotes.Get("BoatAction"):FireServer("TakeAll")
+			end
+		)
 
-		local ownedBoats = profile.Inventory.Boats or { WoodSkiff = true }
-		local equippedBoat = profile.Inventory.EquippedBoat or "WoodSkiff"
+		-- Lista de Relíquias atualmente guardadas no Baú do Barco (se houver)
+		if cargoUsed > 0 then
+			for guid, relic in pairs(boatCargo) do
+				local def = RelicsConfig.ById[relic.RelicId]
+				if def then
+					local rCol = Color3.fromHex(RelicsConfig.RarityColors[def.Rarity] or "#94A3B8")
+					local cCard = makeRowCard(modalScroll, 48, rCol)
+					local cLbl = Instance.new("TextLabel")
+					cLbl.Size = UDim2.new(1, -110, 1, 0)
+					cLbl.Position = UDim2.fromOffset(12, 0)
+					cLbl.BackgroundTransparency = 1
+					cLbl.TextXAlignment = Enum.TextXAlignment.Left
+					cLbl.Font = Enum.Font.GothamBold
+					cLbl.TextSize = 12
+					cLbl.TextColor3 = rCol
+					cLbl.Text = `📦 {def.Name} ({string.format("%.1fkg", relic.WeightKg)})`
+					cLbl.Parent = cCard
+
+					makePillButton(
+						cCard,
+						"Retirar",
+						Color3.fromRGB(22, 163, 74),
+						UDim2.fromOffset(88, 30),
+						UDim2.new(1, -98, 0.5, -15),
+						function()
+							Remotes.Get("BoatAction"):FireServer("TakeRelic", guid)
+						end
+					)
+				end
+			end
+		end
 
 		for _, boat in ipairs(BoatsConfig.List) do
 			local owned = ownedBoats[boat.Id] == true
@@ -318,9 +393,9 @@ local function renderModalContent(): ()
 			nameLbl.BackgroundTransparency = 1
 			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 			nameLbl.Font = Enum.Font.GothamBold
-			nameLbl.TextSize = 14
+			nameLbl.TextSize = 13
 			nameLbl.TextColor3 = accent
-			nameLbl.Text = `⛵ {boat.Name}  ·  {boat.MaxSpeed} studs/s`
+			nameLbl.Text = `⛵ {boat.Name} · {boat.MaxSpeed}/s · 📦+{boat.CargoCapacity}`
 			nameLbl.Parent = card
 
 			local descLbl = Instance.new("TextLabel")

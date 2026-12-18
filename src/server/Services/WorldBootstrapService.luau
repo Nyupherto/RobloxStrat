@@ -426,37 +426,18 @@ local function buildPalmTree(parent: Instance, basePos: Vector3, yawDeg: number,
 	tree.Name = "PalmTree"
 	tree.Parent = parent
 
-	-- Raiz / base costeira com arbusto e pedra para nunca parecer "palito fincado"
+	-- Raiz / colar discreto de solo ao redor do tronco (sem esferas laterais!)
 	createPart({
-		Name = "RootMound",
-		Size = Vector3.new(2.8 * scale, 1.4 * scale, 2.8 * scale),
-		CFrame = CFrame.new(basePos + Vector3.new(0, 0.3 * scale, 0)),
-		Color = Color3.fromRGB(92, 68, 44),
+		Name = "RootCollar",
+		Size = Vector3.new(0.8 * scale, 2.8 * scale, 2.8 * scale),
+		CFrame = CFrame.new(basePos + Vector3.new(0, 0.1 * scale, 0))
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(98, 72, 46),
 		Material = Enum.Material.Ground,
-		Shape = Enum.PartType.Ball,
+		Shape = Enum.PartType.Cylinder,
 		CanCollide = false,
 		Parent = tree,
 	})
-	for b = 1, 2 do
-		local bAng = math.rad(yawDeg + b * 145)
-		createPart({
-			Name = `BaseBush_{b}`,
-			Size = Vector3.new(3.0 * scale, 1.8 * scale, 2.6 * scale),
-			CFrame = CFrame.new(
-				basePos
-					+ Vector3.new(
-						math.cos(bAng) * 1.4 * scale,
-						0.7 * scale,
-						math.sin(bAng) * 1.4 * scale
-					)
-			),
-			Color = if b == 1 then Color3.fromRGB(34, 132, 62) else Color3.fromRGB(46, 152, 74),
-			Material = Enum.Material.Grass,
-			Shape = Enum.PartType.Ball,
-			CanCollide = false,
-			Parent = tree,
-		})
-	end
 
 	-- Tronco curvo orgânico em 5 segmentos cônicos
 	local currentCF = CFrame.new(basePos) * CFrame.Angles(0, math.rad(yawDeg), 0)
@@ -609,24 +590,25 @@ local function buildHarborHouse(
 	local slopeAngle = math.atan2(roofRise, halfSpan)
 	local eaveY = baseTopY + size.Y + 0.25
 
-	-- Frontões triangulares (frente e fundo) fechando o vão do telhado
+	-- Frontões triangulares perfeitamente alinhados ao ângulo do telhado (sem "orelhas" vazando!)
+	local gableHeight = (size.X * 0.5) * math.tan(slopeAngle)
 	for _, gz in ipairs({ -size.Z * 0.5 + 0.35, size.Z * 0.5 - 0.35 }) do
 		createWedge({
 			Name = "GableLeft",
-			Size = Vector3.new(0.7, roofRise, size.X * 0.5),
+			Size = Vector3.new(0.7, gableHeight, size.X * 0.5),
 			CFrame = cframe
-				* CFrame.new(-size.X * 0.25, eaveY + roofRise * 0.5, gz)
-				* CFrame.Angles(0, math.rad(-90), 0),
+				* CFrame.new(-size.X * 0.25, eaveY + gableHeight * 0.5, gz)
+				* CFrame.Angles(0, math.rad(90), 0),
 			Color = wallColor,
 			Material = Enum.Material.Concrete,
 			Parent = house,
 		})
 		createWedge({
 			Name = "GableRight",
-			Size = Vector3.new(0.7, roofRise, size.X * 0.5),
+			Size = Vector3.new(0.7, gableHeight, size.X * 0.5),
 			CFrame = cframe
-				* CFrame.new(size.X * 0.25, eaveY + roofRise * 0.5, gz)
-				* CFrame.Angles(0, math.rad(90), 0),
+				* CFrame.new(size.X * 0.25, eaveY + gableHeight * 0.5, gz)
+				* CFrame.Angles(0, math.rad(-90), 0),
 			Color = wallColor,
 			Material = Enum.Material.Concrete,
 			Parent = house,
@@ -908,26 +890,26 @@ local function buildCanyonGate(
 		elseif zone.Id == "VolcanicCaldera" then Color3.fromRGB(30, 35, 44)
 		else Color3.fromRGB(24, 24, 42)
 
-	-- 1. Selagem 100% hermética com desfiladeiros orgânicos de Terreno (X = -440..-26 e +26..+440, ZERO frestas!)
+	-- 1. Selagem 100% hermética com desfiladeiros orgânicos de Terreno (X = -620..-34 e +34..+620, ZERO frestas!)
 	local terrain = workspace.Terrain
-	terrain:FillBlock(CFrame.new(-234, 22, gz), Vector3.new(416, 88, 38), terrainRockMat)
-	terrain:FillBlock(CFrame.new(234, 22, gz), Vector3.new(416, 88, 38), terrainRockMat)
-	for xRock = -230, 230, 42 do
-		if math.abs(xRock) >= 42 then
-			local hJitter = 28 + (math.abs(xRock * 7) % 20)
+	terrain:FillBlock(CFrame.new(-328, 26, gz), Vector3.new(588, 104, 44), terrainRockMat)
+	terrain:FillBlock(CFrame.new(328, 26, gz), Vector3.new(588, 104, 44), terrainRockMat)
+	for xRock = -360, 360, 48 do
+		if math.abs(xRock) >= 52 then
+			local hJitter = 32 + (math.abs(xRock * 7) % 24)
 			terrain:FillBall(
-				Vector3.new(xRock, hJitter, gz + ((xRock % 16) - 8)),
-				34,
+				Vector3.new(xRock, hJitter, gz + ((xRock % 18) - 9)),
+				38,
 				terrainRockMat
 			)
 		end
 	end
 
-	-- Núcleo de colisão anti-clip embutido nas falésias (X = -440..-26 e +26..+440)
+	-- Núcleo de colisão anti-clip embutido nas falésias (X = -620..-34 e +34..+620)
 	createPart({
 		Name = `CliffWallWest_{zone.Id}`,
-		Size = Vector3.new(414, 110, 22),
-		CFrame = CFrame.new(-233, 35, gz),
+		Size = Vector3.new(586, 120, 24),
+		CFrame = CFrame.new(-327, 40, gz),
 		Color = wallCol,
 		Material = wallMat,
 		Transparency = 1,
@@ -935,38 +917,29 @@ local function buildCanyonGate(
 	})
 	createPart({
 		Name = `CliffWallEast_{zone.Id}`,
-		Size = Vector3.new(414, 110, 22),
-		CFrame = CFrame.new(233, 35, gz),
+		Size = Vector3.new(586, 120, 24),
+		CFrame = CFrame.new(327, 40, gz),
 		Color = wallCol,
 		Material = wallMat,
 		Transparency = 1,
 		Parent = worldFolder,
 	})
 
-	-- Passarela pedonal na lateral Oeste do portal (X=-18) + Canal marítimo aberto (X=-8..+24) p/ BARCOS passarem!
-	createPart({
-		Name = `PassBridge_{zone.Id}`,
-		Size = Vector3.new(12, 2.2, 72),
-		CFrame = CFrame.new(-17, 3.0, gz),
-		Color = Color3.fromRGB(110, 78, 48),
-		Material = Enum.Material.WoodPlanks,
-		Parent = worldFolder,
-	})
-
-	-- Pilares e Verga do Arco Monumental (vão amplo de 52 studs p/ pedestres + barcos)
-	for _, px in ipairs({ -26, 26 }) do
+	-- Canal marítimo aberto de 64 studs (SEM pontes — travessia exclusiva por BARCO!)
+	-- Pilares e Verga do Arco Monumental Marítimo
+	for _, px in ipairs({ -34, 34 }) do
 		createPart({
 			Name = `GatePillar_{zone.Id}`,
-			Size = Vector3.new(7, 48, 10),
-			CFrame = CFrame.new(px, 24, gz),
+			Size = Vector3.new(8, 52, 12),
+			CFrame = CFrame.new(px, 26, gz),
 			Color = wallCol,
 			Material = Enum.Material.Marble,
 			Parent = worldFolder,
 		})
 		createPart({
 			Name = `GateRuneStrip_{zone.Id}`,
-			Size = Vector3.new(1.5, 40, 10.4),
-			CFrame = CFrame.new(px, 24, gz),
+			Size = Vector3.new(1.8, 44, 12.4),
+			CFrame = CFrame.new(px, 26, gz),
 			Color = accent,
 			Material = Enum.Material.Neon,
 			CanCollide = false,
@@ -975,28 +948,28 @@ local function buildCanyonGate(
 	end
 	createPart({
 		Name = `GateLintel_{zone.Id}`,
-		Size = Vector3.new(62, 7.5, 11),
-		CFrame = CFrame.new(0, 50, gz),
+		Size = Vector3.new(78, 8, 12),
+		CFrame = CFrame.new(0, 54, gz),
 		Color = wallCol,
 		Material = Enum.Material.Marble,
 		Parent = worldFolder,
 	})
 
-	-- Teto invisível alto sobre a garganta p/ evitar pulo por cima
+	-- Teto invisível alto sobre o canal marítimo p/ evitar pulo por cima
 	createPart({
 		Name = `GateCeiling_{zone.Id}`,
-		Size = Vector3.new(56, 32, 26),
-		CFrame = CFrame.new(0, 68, gz),
+		Size = Vector3.new(72, 34, 28),
+		CFrame = CFrame.new(0, 72, gz),
 		Color = wallCol,
 		Material = wallMat,
 		Transparency = 1,
 		Parent = worldFolder,
 	})
 
-	-- A Barreira de Energia Física (bloqueia pedestres + barcos até ser desbloqueada!)
+	-- A Barreira de Energia Física (bloqueia barcos até o jogador desbloquear!)
 	local gateBarrier = createPart({
 		Name = `Gate_{zone.Id}`,
-		Size = Vector3.new(52, 66, 2.8),
+		Size = Vector3.new(66, 70, 3.0),
 		CFrame = CFrame.new(0, 16, gz), -- De Y = -15 (fundo da água) até Y = +47!
 		Color = accent,
 		Material = Enum.Material.ForceField,
@@ -1043,22 +1016,30 @@ local function buildMonumentalWorld(): ()
 	terrain.WaterWaveSize = 0.16
 	terrain.WaterWaveSpeed = 12
 
-	-- 1. OCEANO CONTÍNUO DE Z = +280 ATÉ Z = -2120 (3 grandes blocos largos de 920 studs)
+	-- 1. OCEANO CONTÍNUO AMPLO DE 1.400 STUDS DE LARGURA (Z = +280 ATÉ Z = -2120)
 	for _, zChunk in ipairs({ -140, -960, -1720 }) do
-		terrain:FillBlock(CFrame.new(0, -24, zChunk), Vector3.new(920, 10, 880), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(0, -9, zChunk), Vector3.new(920, 18, 880), Enum.Material.Water)
+		terrain:FillBlock(
+			CFrame.new(0, -24, zChunk),
+			Vector3.new(1400, 10, 880),
+			Enum.Material.Sand
+		)
+		terrain:FillBlock(
+			CFrame.new(0, -9, zChunk),
+			Vector3.new(1400, 18, 880),
+			Enum.Material.Water
+		)
 	end
 
-	-- Muralhas laterais contínuas do Fjord (Oeste X=-455..-215 e Leste X=+215..+455 ao Sul de Z=-170 — ZERO brechas!)
-	terrain:FillBlock(CFrame.new(-335, 22, -1145), Vector3.new(240, 100, 1950), Enum.Material.Rock)
-	terrain:FillBlock(CFrame.new(335, 22, -1145), Vector3.new(240, 100, 1950), Enum.Material.Rock)
+	-- Muralhas laterais diegéticas monumentais (X = -610..-340 e +340..+610 -> Mar aberto de 680 studs de largura em cada bioma!)
+	terrain:FillBlock(CFrame.new(-475, 26, -1145), Vector3.new(270, 110, 1980), Enum.Material.Rock)
+	terrain:FillBlock(CFrame.new(475, 26, -1145), Vector3.new(270, 110, 1980), Enum.Material.Rock)
 	for zCursor = -190, -1980, -110 do
 		local mat = if zCursor > -645
 			then Enum.Material.Rock
 			elseif zCursor > -1095 then Enum.Material.Basalt
 			else Enum.Material.Slate
-		terrain:FillBall(Vector3.new(-230, 24, zCursor), 52, mat)
-		terrain:FillBall(Vector3.new(230, 24, zCursor), 52, mat)
+		terrain:FillBall(Vector3.new(-345, 28, zCursor), 58, mat)
+		terrain:FillBall(Vector3.new(345, 28, zCursor), 58, mat)
 	end
 
 	local world = Instance.new("Folder")
@@ -1115,42 +1096,46 @@ local function buildMonumentalWorld(): ()
 		Parent = b1,
 	})
 
-	-- Escadaria Maciça de Pedra + Corrimão Náutico subindo até o topo do Farol (ZERO degraus flutuando!)
-	local stairStart = Vector3.new(-58, 7.2, 74)
-	local stairEnd = Vector3.new(-100, 36.2, 122)
+	-- Escadaria Maciça de Pedra + Corrimão Náutico chegando 100% livre até o topo do Farol!
+	local stairStart = Vector3.new(-46, 7.2, 62)
+	local stairEnd = Vector3.new(-82, 36.2, 104)
 	local stairDir = (stairEnd - stairStart)
 	local stairFlatDir = Vector3.new(stairDir.X, 0, stairDir.Z).Unit
 	local stairRight = stairFlatDir:Cross(Vector3.new(0, 1, 0)).Unit
 	local stairYaw = math.atan2(-stairFlatDir.X, -stairFlatDir.Z)
 
-	for step = 0, 16 do
-		local t = step / 16
+	for step = 0, 18 do
+		local t = step / 18
 		local topPos = stairStart:Lerp(stairEnd, t)
+		-- Escava passagem aérea sobre cada degrau para o penhasco nunca engolir a escada!
+		terrain:FillBlock(
+			CFrame.new(topPos + Vector3.new(0, 6.2, 0)),
+			Vector3.new(13, 11, 10),
+			Enum.Material.Air
+		)
+
 		local colHeight = math.max(4, topPos.Y - 2.0)
 		local stepCF = CFrame.new(topPos.X, 2.0 + colHeight * 0.5, topPos.Z)
 			* CFrame.Angles(0, stairYaw, 0)
 
-		-- Coluna maciça de pedra ancorada no subsolo da ilha
 		createPart({
 			Name = `LighthouseStepBase_{step}`,
-			Size = Vector3.new(10.5, colHeight, 5.2),
+			Size = Vector3.new(10.5, colHeight, 5.4),
 			CFrame = stepCF,
 			Color = Color3.fromRGB(115, 126, 140),
 			Material = Enum.Material.Cobblestone,
 			Parent = b1,
 		})
-		-- Degrau superior de ardósia
 		createPart({
 			Name = `LighthouseStep_{step}`,
-			Size = Vector3.new(11.2, 0.7, 5.8),
+			Size = Vector3.new(11.2, 0.7, 6.0),
 			CFrame = CFrame.new(topPos) * CFrame.Angles(0, stairYaw, 0),
 			Color = Color3.fromRGB(148, 163, 184),
 			Material = Enum.Material.Slate,
 			Parent = b1,
 		})
 
-		-- Postes de madeira do corrimão a cada 2 degraus + lanternas quentes na base, meio e topo
-		if step % 2 == 0 then
+		if step % 3 == 0 then
 			for _, side in ipairs({ -5.2, 5.2 }) do
 				local postBase = topPos + stairRight * side
 				createPart({
@@ -1161,7 +1146,7 @@ local function buildMonumentalWorld(): ()
 					Material = Enum.Material.WoodPlanks,
 					Parent = b1,
 				})
-				if (step == 0 or step == 8 or step == 16) and side > 0 then
+				if (step == 0 or step == 9 or step == 18) and side > 0 then
 					local lamp = createPart({
 						Name = `StairLantern_{step}`,
 						Size = Vector3.new(0.9, 1.1, 0.9),
@@ -1180,6 +1165,17 @@ local function buildMonumentalWorld(): ()
 			end
 		end
 	end
+
+	-- Passarela de pedra no topo ligando o último degrau diretamente ao Deck do Farol!
+	buildWalkway(
+		b1,
+		"LighthouseTopBridge",
+		Vector3.new(-82, 36.2, 104),
+		Vector3.new(-102, 36.4, 122),
+		11,
+		Color3.fromRGB(148, 163, 184),
+		Enum.Material.Cobblestone
+	)
 
 	-- Corrimãos inclinados contínuos nas duas laterais da escadaria
 	for _, side in ipairs({ -5.2, 5.2 }) do
@@ -1437,25 +1433,7 @@ local function buildMonumentalWorld(): ()
 		Parent = b1,
 	})
 
-	-- Passarela Costeira Oeste ligando o Cais de Solis até o Portão #1 (sem precisar nadar 150m!)
-	buildWalkway(
-		b1,
-		"SolisCoastWalkA",
-		Vector3.new(-34, 3.1, -6),
-		Vector3.new(-74, 3.1, -98),
-		10,
-		Color3.fromRGB(132, 88, 52),
-		Enum.Material.WoodPlanks
-	)
-	buildWalkway(
-		b1,
-		"SolisCoastWalkB",
-		Vector3.new(-74, 3.1, -98),
-		Vector3.new(0, 3.1, -178),
-		10,
-		Color3.fromRGB(132, 88, 52),
-		Enum.Material.WoodPlanks
-	)
+	-- Sem passarela para o Portão #1: acesso aos próximos biomas é 100% via BARCO!
 
 	-- Spawn no centro da Praça da Bússola olhando para a Baía Dourada
 	local spawnLoc = Instance.new("SpawnLocation")
@@ -1598,7 +1576,7 @@ local function buildMonumentalWorld(): ()
 	end
 
 	-- =========================================================================
-	-- BIOMA 2: LAGOON DE CORAL & RUÍNAS DE ATLANTE (Z: -210 até -645)
+	-- BIOMA 2: LAGOON DE CORAL & RUÍNAS DE ATLANTE (Mar aberto 680 studs — 100% por BARCO!)
 	-- =========================================================================
 	local b2 = Instance.new("Folder")
 	b2.Name = "Biome2_CoralLagoon"
@@ -1606,67 +1584,30 @@ local function buildMonumentalWorld(): ()
 
 	buildCanyonGate(gatesFolder, world, ZonesConfig.ById.CoralReef)
 
-	-- Píer Norte após o Portão #1 + Ilha Leste da Rotunda + Margem Oeste
+	-- Ilhas amplas e imersivas espalhadas pelo grande Lagoon de Coral (sem pontes entre elas!)
+	terrain:FillCylinder(CFrame.new(118, 0, -425), 10, 74, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(118, 3.2, -425), 7, 56, Enum.Material.LeafyGrass)
+	terrain:FillCylinder(CFrame.new(-138, 0, -350), 10, 66, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(-160, 0, -535), 9, 58, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(120, 0, -585), 9, 52, Enum.Material.Sand)
+
+	-- Pequenos píeres de atracação nas ilhas do Bioma 2 para estacionar o barco
 	createPart({
-		Name = "CoralNorthPier",
-		Size = Vector3.new(16, 2.0, 56),
-		CFrame = CFrame.new(0, 3.0, -252),
-		Color = Color3.fromRGB(226, 232, 240),
-		Material = Enum.Material.Limestone,
+		Name = "CoralEastBoatDock",
+		Size = Vector3.new(24, 1.8, 10),
+		CFrame = CFrame.new(44, 2.2, -425),
+		Color = Color3.fromRGB(138, 94, 56),
+		Material = Enum.Material.WoodPlanks,
 		Parent = b2,
 	})
-
-	terrain:FillCylinder(CFrame.new(98, 0, -425), 9, 44, Enum.Material.Sand)
-	terrain:FillCylinder(CFrame.new(-112, 0, -350), 9, 38, Enum.Material.Sand)
-	terrain:FillCylinder(CFrame.new(-132, 0, -525), 8, 32, Enum.Material.Sand)
-	terrain:FillCylinder(CFrame.new(64, 0, -595), 8, 30, Enum.Material.Sand)
-
-	-- Rede completa de pontes de mármore/madeira pelo Lagoon de Coral (exploração fluida a pé!)
-	buildWalkway(
-		b2,
-		"AtlanteanBridgeNorth",
-		Vector3.new(0, 3.2, -276),
-		Vector3.new(82, 4.2, -412),
-		10,
-		Color3.fromRGB(214, 211, 209),
-		Enum.Material.Marble
-	)
-	buildWalkway(
-		b2,
-		"AtlanteanBridgeSouth",
-		Vector3.new(82, 4.2, -438),
-		Vector3.new(64, 3.8, -588),
-		10,
-		Color3.fromRGB(214, 211, 209),
-		Enum.Material.Marble
-	)
-	buildWalkway(
-		b2,
-		"CoralToVolcanoGate",
-		Vector3.new(64, 3.8, -598),
-		Vector3.new(0, 3.1, -614),
-		10,
-		Color3.fromRGB(214, 211, 209),
-		Enum.Material.Marble
-	)
-	buildWalkway(
-		b2,
-		"CoralWestExplorerWalkA",
-		Vector3.new(0, 3.2, -276),
-		Vector3.new(-106, 4.0, -350),
-		9,
-		Color3.fromRGB(142, 98, 58),
-		Enum.Material.WoodPlanks
-	)
-	buildWalkway(
-		b2,
-		"CoralWestExplorerWalkB",
-		Vector3.new(-112, 3.8, -366),
-		Vector3.new(-132, 3.8, -518),
-		8,
-		Color3.fromRGB(142, 98, 58),
-		Enum.Material.WoodPlanks
-	)
+	createPart({
+		Name = "CoralWestBoatDock",
+		Size = Vector3.new(24, 1.8, 10),
+		CFrame = CFrame.new(-74, 2.2, -350),
+		Color = Color3.fromRGB(138, 94, 56),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b2,
+	})
 
 	-- Rotunda de Mármore de Atlante (Ilha Leste: 98, 5, -425 -> guarda Segredo S04!)
 	createPart({
@@ -1718,7 +1659,7 @@ local function buildMonumentalWorld(): ()
 	buildCoralArch(b2, Vector3.new(35, 2, -545), 32, Color3.fromRGB(251, 146, 60), 74)
 
 	-- =========================================================================
-	-- BIOMA 3: CALDEIRA DE OBSIDIANA & FORJAS TERMAIS (Z: -645 até -1095)
+	-- BIOMA 3: CALDEIRA DE OBSIDIANA & FORJAS TERMAIS (Mar aberto 680 studs — 100% por BARCO!)
 	-- =========================================================================
 	local b3 = Instance.new("Folder")
 	b3.Name = "Biome3_VolcanicCaldera"
@@ -1726,64 +1667,19 @@ local function buildMonumentalWorld(): ()
 
 	buildCanyonGate(gatesFolder, world, ZonesConfig.ById.VolcanicCaldera)
 
-	createPart({
-		Name = "ObsidianNorthCauseway",
-		Size = Vector3.new(18, 2.2, 62),
-		CFrame = CFrame.new(0, 3.0, -690),
-		Color = Color3.fromRGB(30, 41, 59),
-		Material = Enum.Material.Basalt,
-		Parent = b3,
-	})
-
-	-- Ilhas de Basalto + Passarelas de Ferro
-	terrain:FillCylinder(CFrame.new(-118, 1, -870), 12, 48, Enum.Material.Basalt)
-	terrain:FillCylinder(CFrame.new(128, 1, -830), 11, 36, Enum.Material.Basalt)
-	terrain:FillCylinder(CFrame.new(44, 0, -1045), 8, 32, Enum.Material.Basalt)
+	-- Grandes Ilhas Vulcânicas de Basalto com píeres de atracação (sem pontes ligando!)
+	terrain:FillCylinder(CFrame.new(-140, 1, -870), 12, 76, Enum.Material.Basalt)
+	terrain:FillCylinder(CFrame.new(155, 1, -830), 11, 64, Enum.Material.Basalt)
+	terrain:FillCylinder(CFrame.new(110, 0, -1010), 9, 54, Enum.Material.Basalt)
 
 	createPart({
-		Name = "ForgeIronBridge",
-		Size = Vector3.new(120, 1.8, 10),
-		CFrame = CFrame.new(-58, 4.2, -870),
+		Name = "ForgeBoatDock",
+		Size = Vector3.new(26, 2.0, 12),
+		CFrame = CFrame.new(-64, 2.2, -870),
 		Color = Color3.fromRGB(51, 65, 85),
 		Material = Enum.Material.DiamondPlate,
 		Parent = b3,
 	})
-	buildWalkway(
-		b3,
-		"CalderaNorthToForge",
-		Vector3.new(0, 3.2, -718),
-		Vector3.new(-98, 6.2, -854),
-		10,
-		Color3.fromRGB(51, 65, 85),
-		Enum.Material.DiamondPlate
-	)
-	buildWalkway(
-		b3,
-		"CalderaForgeToSouth",
-		Vector3.new(-98, 6.2, -886),
-		Vector3.new(44, 3.8, -1040),
-		10,
-		Color3.fromRGB(51, 65, 85),
-		Enum.Material.DiamondPlate
-	)
-	buildWalkway(
-		b3,
-		"CalderaSouthToGate",
-		Vector3.new(44, 3.8, -1048),
-		Vector3.new(0, 3.1, -1064),
-		10,
-		Color3.fromRGB(51, 65, 85),
-		Enum.Material.DiamondPlate
-	)
-	buildWalkway(
-		b3,
-		"CalderaEastLavaWalk",
-		Vector3.new(0, 3.2, -718),
-		Vector3.new(122, 6.2, -826),
-		8,
-		Color3.fromRGB(38, 44, 56),
-		Enum.Material.Basalt
-	)
 
 	-- Ruínas da Forja Titânica (-118, 7, -870 -> guarda Segredo S08)
 	createPart({
@@ -1849,7 +1745,7 @@ local function buildMonumentalWorld(): ()
 	end
 
 	-- =========================================================================
-	-- BIOMA 4: TRINCHEIRA ABISSAL & TEMPLO DO ECLIPSE (Z: -1095 até -1560)
+	-- BIOMA 4: TRINCHEIRA ABISSAL & TEMPLO DO ECLIPSE (Mar aberto 680 studs — 100% por BARCO!)
 	-- =========================================================================
 	local b4 = Instance.new("Folder")
 	b4.Name = "Biome4_AbyssalTrench"
@@ -1857,68 +1753,22 @@ local function buildMonumentalWorld(): ()
 
 	buildCanyonGate(gatesFolder, world, ZonesConfig.ById.AbyssalTrench)
 
-	createPart({
-		Name = "AbyssalRunicPier",
-		Size = Vector3.new(18, 2.4, 76),
-		CFrame = CFrame.new(0, 3.0, -1145),
-		Color = Color3.fromRGB(30, 27, 75),
-		Material = Enum.Material.Slate,
-		Parent = b4,
-	})
+	-- Grandes Ilhas Bioluminescentes Leste & Oeste (sem pontes entre elas!)
+	terrain:FillCylinder(CFrame.new(165, 1, -1310), 10, 68, Enum.Material.Slate)
+	terrain:FillCylinder(CFrame.new(-165, 1, -1310), 10, 64, Enum.Material.Slate)
+	buildBiolumTree(b4, Vector3.new(150, 5.5, -1310), Color3.fromRGB(56, 189, 248))
+	buildBiolumTree(b4, Vector3.new(178, 5.5, -1332), Color3.fromRGB(168, 85, 247))
+	buildBiolumTree(b4, Vector3.new(-155, 5.5, -1310), Color3.fromRGB(168, 85, 247))
 
-	-- Bosque Bioluminescente Leste & Oeste
-	terrain:FillCylinder(CFrame.new(134, 1, -1310), 10, 40, Enum.Material.Slate)
-	terrain:FillCylinder(CFrame.new(-134, 1, -1310), 10, 36, Enum.Material.Slate)
-	buildBiolumTree(b4, Vector3.new(134, 5.5, -1310), Color3.fromRGB(56, 189, 248))
-	buildBiolumTree(b4, Vector3.new(146, 5.5, -1332), Color3.fromRGB(168, 85, 247))
-	buildBiolumTree(b4, Vector3.new(-134, 5.5, -1310), Color3.fromRGB(168, 85, 247))
-
-	-- Passarelas rúnicas conectando o Píer Norte -> Bosque Bioluminescente -> Templo -> Portão Astral
-	buildWalkway(
-		b4,
-		"AbyssalEastGroveWalkA",
-		Vector3.new(0, 3.2, -1180),
-		Vector3.new(120, 5.2, -1305),
-		10,
-		Color3.fromRGB(36, 33, 64),
-		Enum.Material.Slate
-	)
-	buildWalkway(
-		b4,
-		"AbyssalEastGroveWalkB",
-		Vector3.new(120, 5.2, -1318),
-		Vector3.new(0, 3.5, -1425),
-		10,
-		Color3.fromRGB(36, 33, 64),
-		Enum.Material.Slate
-	)
-
-	-- Templo Gótico do Eclipse ao Sul (Z: -1450 até -1558)
-	createPart({
-		Name = "TempleApproachBridge",
-		Size = Vector3.new(22, 2.5, 68),
-		CFrame = CFrame.new(0, 6.2, -1455) * CFrame.Angles(math.rad(8), 0, 0),
-		Color = Color3.fromRGB(36, 33, 64),
-		Material = Enum.Material.Slate,
-		Parent = b4,
-	})
+	-- Templo Gótico do Eclipse ao Sul (ilha/santuário acessível de barco!)
 	createPart({
 		Name = "TempleCourtyard",
-		Size = Vector3.new(136, 6, 62),
-		CFrame = CFrame.new(0, 8.5, -1512),
+		Size = Vector3.new(146, 6, 66),
+		CFrame = CFrame.new(0, 4.5, -1480),
 		Color = Color3.fromRGB(28, 25, 52),
 		Material = Enum.Material.Marble,
 		Parent = b4,
 	})
-	buildWalkway(
-		b4,
-		"TempleToAstralGateRamp",
-		Vector3.new(0, 11.0, -1540),
-		Vector3.new(0, 3.2, -1556),
-		18,
-		Color3.fromRGB(38, 34, 68),
-		Enum.Material.Marble
-	)
 
 	for _, sideX in ipairs({ -52, -26, 26, 52 }) do
 		createPart({
@@ -1954,10 +1804,10 @@ local function buildMonumentalWorld(): ()
 
 	buildCanyonGate(gatesFolder, world, ZonesConfig.ById.AstralSanctuary)
 
-	-- Domo Subterrâneo Fechado (Teto Estrelado + Parede Final Sul)
+	-- Domo Subterrâneo Fechado (Teto Estrelado Amplo + Parede Final Sul)
 	createPart({
 		Name = "SanctuaryVaultCeiling",
-		Size = Vector3.new(480, 14, 420),
+		Size = Vector3.new(740, 14, 440),
 		CFrame = CFrame.new(0, 92, -1760),
 		Color = Color3.fromRGB(12, 10, 28),
 		Material = Enum.Material.Slate,
@@ -1965,7 +1815,7 @@ local function buildMonumentalWorld(): ()
 	})
 	createPart({
 		Name = "SanctuarySouthWall",
-		Size = Vector3.new(480, 115, 24),
+		Size = Vector3.new(740, 115, 24),
 		CFrame = CFrame.new(0, 42, -1960),
 		Color = Color3.fromRGB(15, 12, 34),
 		Material = Enum.Material.Slate,
@@ -2008,33 +1858,15 @@ local function buildMonumentalWorld(): ()
 		})
 	end
 
-	-- Passarela de Mármore Negro & Ouro + Trono do Arquiteto (-1905 -> Segredo S15)
-	createPart({
-		Name = "AstralPromenade",
-		Size = Vector3.new(20, 2.4, 82),
-		CFrame = CFrame.new(0, 3.2, -1605),
-		Color = Color3.fromRGB(17, 24, 39),
-		Material = Enum.Material.Marble,
-		Parent = b5,
-	})
+	-- Trono do Arquiteto (-1905 -> Segredo S15, alcançável navegando pelo Lago Astral!)
 	createPart({
 		Name = "ArchitectThronePlatform",
-		Size = Vector3.new(38, 8, 38),
-		CFrame = CFrame.new(0, 5.5, -1905),
+		Size = Vector3.new(54, 6, 54),
+		CFrame = CFrame.new(0, 3.5, -1905),
 		Color = Color3.fromRGB(24, 20, 48),
 		Material = Enum.Material.Marble,
 		Parent = b5,
 	})
-	-- Ponte Estelar Translúcida ligando a entrada do Santuário até o Trono do Arquiteto
-	buildWalkway(
-		b5,
-		"AstralLightBridge",
-		Vector3.new(0, 3.3, -1644),
-		Vector3.new(0, 9.2, -1888),
-		12,
-		Color3.fromRGB(236, 72, 153),
-		Enum.Material.Glass
-	)
 
 	-- =========================================================================
 	-- OS 15 ALTARES / ARTEFATOS SECRETOS DE EXPLORAÇÃO
