@@ -42,6 +42,7 @@ local function createDefaultProfile(): PlayerProfile
 		Catalog = {
 			DiscoveredRelics = {},
 			DiscoveredMutations = {},
+			DiscoveredSecrets = {},
 		},
 		Progression = {
 			UnlockedZones = {
@@ -289,6 +290,18 @@ function DataService.CountRelics(player: Player): number
 	end
 	local count = 0
 	for _ in pairs(data.Inventory.Relics) do
+		count += 1
+	end
+	return count
+end
+
+function DataService.CountSecrets(player: Player): number
+	local data = DataService.GetData(player)
+	if not data or not data.Catalog.DiscoveredSecrets then
+		return 0
+	end
+	local count = 0
+	for _ in pairs(data.Catalog.DiscoveredSecrets) do
 		count += 1
 	end
 	return count

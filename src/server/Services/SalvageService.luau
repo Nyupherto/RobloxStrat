@@ -18,6 +18,8 @@ local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
 local DataService = require(script.Parent.DataService)
 local WeatherService = require(script.Parent.WeatherService)
+local AreaEventService = require(script.Parent.AreaEventService)
+local ExplorationService = require(script.Parent.ExplorationService)
 local AnnouncementService = require(script.Parent.AnnouncementService)
 
 type RelicInstance = Types.RelicInstance
@@ -30,6 +32,7 @@ type PendingSession = {
 	WeightKg: number,
 	StartedAt: number,
 	MinDuration: number,
+	RigCleanup: (() -> ())?,
 }
 
 local SalvageService = {}
@@ -37,7 +40,6 @@ local SalvageService = {}
 local activeSessions: { [Player]: PendingSession } = {}
 local rng = Random.new()
 
--- Hooks injetados por MonetizationService, RetentionService e TradeService (sem require circular)
 local passChecker: ((player: Player, passKey: string) -> boolean)? = nil
 local serverLuckGetter: (() -> number)? = nil
 local friendBoostGetter: ((player: Player) -> number)? = nil
@@ -67,63 +69,208 @@ local function isInTrade(player: Player): boolean
 	return if tradeLockChecker then tradeLockChecker(player) else false
 end
 
-local function resolveBestZoneForPlayer(
-	player: Player,
-	requestedZoneId: unknown
-): ZonesConfig.ZoneDef?
+-- Verifica via Voxels reais do Terreno + Raycast se o ponto alvo da boia é ÁGUA aberta!
+local function validateWaterCastTarget(
+	player: Player
+): (boolean, Vector3?, ZonesConfig.ZoneDef?, string?)
 	local data = DataService.GetData(player)
-	if not data then
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not data or not root or not root:IsA("BasePart") then
+		return false, nil, nil, nil
+	end
+
+	-- Jogador não pode estar alto demais (ex: topo do Farol a Y=38) tentando pescar lá de cima
+	if root.Position.Y > 18 then
+		return false, nil, nil, "🌊 Desça até a margem ou píer para alcançar a água!"
+	end
+
+	local playerZone = ZonesConfig.GetZoneAtPosition(root.Position)
+	if not data.Progression.UnlockedZones[playerZone.Id] then
+		return false,
+			nil,
+			nil,
+			`🔒 Desbloqueie o portão de {playerZone.Name} antes de pescar aqui!`
+	end
+
+	local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	local dir = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
+
+	-- Testa alcances à frente do personagem (12 a 22 studs) buscando água aberta
+	for _, dist in ipairs({ 15, 20, 11 }) do
+		local candidate = Vector3.new(root.Position.X, 0.2, root.Position.Z) + dir * dist
+		local targetZone = ZonesConfig.GetZoneAtPosition(candidate)
+
+		if data.Progression.UnlockedZones[targetZone.Id] then
+			-- 1. Lê voxels do terreno ao redor do ponto da boia
+			local region =
+				Region3.new(candidate - Vector3.new(2, 6, 2), candidate + Vector3.new(2, 4, 2))
+					:ExpandToGrid(4)
+			local materials = workspace.Terrain:ReadVoxels(region, 4)
+			local size = materials.Size
+			local hasWater = false
+			local coveredByGround = false
+
+			for x = 1, size.X do
+				for y = 1, size.Y do
+					for z = 1, size.Z do
+						local mat = materials[x][y][z]
+						if mat == Enum.Material.Water then
+							hasWater = true
+						elseif y >= size.Y and mat ~= Enum.Material.Air then
+							coveredByGround = true
+						end
+					end
+				end
+			end
+
+			-- 2. Verifica se não há deque/ponte sólida cobrindo exatamente o ponto da boia
+			local rayParams = RaycastParams.new()
+			rayParams.FilterDescendantsInstances = { character :: Instance }
+			rayParams.FilterType = Enum.RaycastFilterType.Exclude
+			rayParams.IgnoreWater = true
+			local hit = workspace:Raycast(
+				candidate + Vector3.new(0, 12, 0),
+				Vector3.new(0, -11.6, 0),
+				rayParams
+			)
+			local blockedByPart = hit ~= nil and hit.Instance.CanCollide
+
+			if hasWater and not coveredByGround and not blockedByPart then
+				return true, candidate, targetZone, nil
+			end
+		end
+	end
+
+	return false,
+		nil,
+		nil,
+		"🌊 Vire-se para a água aberta na margem ou píer para lançar a sonda!"
+end
+
+-- Cria Sonda 3D na mão + Boia luminosa na água + Linha curva (Beam) durante a pesca!
+local function spawnPhysicalCastRig(player: Player, rodId: string, bobberPos: Vector3): (() -> ())?
+	local character = player.Character
+	if not character then
 		return nil
 	end
 
-	local character = player.Character
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	local playerPos = if root and root:IsA("BasePart") then root.Position else Vector3.new(0, 5, 0)
+	local hand = character:FindFirstChild("RightHand")
+		or character:FindFirstChild("Right Arm")
+		or character:FindFirstChild("HumanoidRootPart")
+	if not hand or not hand:IsA("BasePart") then
+		return nil
+	end
 
-	-- Se o cliente informou uma zona específica, valida desbloqueio e distância
-	if type(requestedZoneId) == "string" then
-		local zone = ZonesConfig.ById[requestedZoneId]
-		if zone and data.Progression.UnlockedZones[zone.Id] then
-			local dist = (Vector3.new(playerPos.X, 0, playerPos.Z) - Vector3.new(
-				zone.Center.X,
-				0,
-				zone.Center.Z
-			)).Magnitude
-			if dist <= zone.Radius + 65 then
-				return zone
+	local rodDef = RodsConfig.ById[rodId] or RodsConfig.ById.StarterProbe
+	local accent = Color3.fromHex(rodDef.ColorHex)
+
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local rodsFolder = if assets then assets:FindFirstChild("Rods") else nil
+	local rodTemplate = if rodsFolder then rodsFolder:FindFirstChild(rodDef.Id) else nil
+
+	local spawnedInstances: { Instance } = {}
+	local tipAttachment: Attachment? = nil
+
+	if rodTemplate and rodTemplate:IsA("Model") then
+		local rodClone = rodTemplate:Clone()
+		rodClone.Name = "ActiveFishingRod"
+		local primary = (
+			rodClone.PrimaryPart or rodClone:FindFirstChildWhichIsA("BasePart")
+		) :: BasePart
+		rodClone:PivotTo(
+			hand.CFrame * CFrame.new(0, 0.8, -1.1) * CFrame.Angles(math.rad(-48), 0, 0)
+		)
+		for _, d in ipairs(rodClone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = false
+				d.CanCollide = false
+				d.Massless = true
+				if d ~= primary then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = primary
+					w.Part1 = d
+					w.Parent = d
+				end
+			elseif d:IsA("Attachment") and d.Name == "LineTip" then
+				tipAttachment = d
+			end
+		end
+		local handWeld = Instance.new("WeldConstraint")
+		handWeld.Part0 = hand
+		handWeld.Part1 = primary
+		handWeld.Parent = primary
+		rodClone.Parent = character
+		table.insert(spawnedInstances, rodClone)
+	end
+
+	if not tipAttachment then
+		local fallbackAtt = Instance.new("Attachment")
+		fallbackAtt.Name = "FallbackRodTip"
+		fallbackAtt.Position = Vector3.new(0, 0.5, -1.5)
+		fallbackAtt.Parent = hand
+		tipAttachment = fallbackAtt
+		table.insert(spawnedInstances, fallbackAtt)
+	end
+
+	-- Boia flutuante + anel de ondulação na água
+	local bobber = Instance.new("Part")
+	bobber.Name = `Bobber_{player.UserId}`
+	bobber.Shape = Enum.PartType.Ball
+	bobber.Size = Vector3.new(0.95, 0.95, 0.95)
+	bobber.CFrame = CFrame.new(bobberPos)
+	bobber.Color = accent
+	bobber.Material = Enum.Material.Neon
+	bobber.Anchored = true
+	bobber.CanCollide = false
+	bobber.Parent = workspace
+	table.insert(spawnedInstances, bobber)
+
+	local ripple = Instance.new("Part")
+	ripple.Name = "WaterRipple"
+	ripple.Shape = Enum.PartType.Cylinder
+	ripple.Size = Vector3.new(0.15, 3.2, 3.2)
+	ripple.CFrame = CFrame.new(bobberPos - Vector3.new(0, 0.12, 0))
+		* CFrame.Angles(0, 0, math.rad(90))
+	ripple.Color = Color3.fromRGB(186, 230, 253)
+	ripple.Material = Enum.Material.Neon
+	ripple.Transparency = 0.45
+	ripple.Anchored = true
+	ripple.CanCollide = false
+	ripple.Parent = bobber
+
+	local bobberAtt = Instance.new("Attachment")
+	bobberAtt.Parent = bobber
+
+	local lineBeam = Instance.new("Beam")
+	lineBeam.Name = "FishingLineBeam"
+	lineBeam.Attachment0 = tipAttachment
+	lineBeam.Attachment1 = bobberAtt
+	lineBeam.Width0 = 0.12
+	lineBeam.Width1 = 0.08
+	lineBeam.CurveSize0 = -2.2
+	lineBeam.Segments = 16
+	lineBeam.FaceCamera = true
+	lineBeam.LightEmission = 0.8
+	lineBeam.Color = ColorSequence.new(accent, Color3.fromRGB(224, 242, 254))
+	lineBeam.Parent = bobber
+
+	return function()
+		for _, inst in ipairs(spawnedInstances) do
+			if inst.Parent then
+				inst:Destroy()
 			end
 		end
 	end
-
-	-- Fallback: seleciona a zona desbloqueada mais próxima dentro do alcance
-	local closestZone: ZonesConfig.ZoneDef? = nil
-	local closestDist = math.huge
-	for _, zone in ipairs(ZonesConfig.List) do
-		if data.Progression.UnlockedZones[zone.Id] then
-			local dist = (Vector3.new(playerPos.X, 0, playerPos.Z) - Vector3.new(
-				zone.Center.X,
-				0,
-				zone.Center.Z
-			)).Magnitude
-			if dist < closestDist then
-				closestDist = dist
-				closestZone = zone
-			end
-		end
-	end
-
-	-- Permite pescar em Águas Rasas a partir de qualquer ponto do Cais Central (FTUE sem atrito)
-	if closestZone and (closestDist <= closestZone.Radius + 90 or closestZone.Id == "Shallows") then
-		return closestZone
-	end
-
-	return ZonesConfig.ById.Shallows
 end
 
-local function computeLuckProfile(player: Player): (number, number, number, number)
+local function computeLuckProfile(
+	player: Player,
+	hotspotMult: number
+): (number, number, number, number, string)
 	local data = DataService.GetData(player)
 	if not data then
-		return 1, 0.28, 1, 50
+		return 1, 0.28, 1, 55, "StarterProbe"
 	end
 
 	local rod = RodsConfig.ById[data.Inventory.EquippedRod] or RodsConfig.ById.StarterProbe
@@ -134,6 +281,12 @@ local function computeLuckProfile(player: Player): (number, number, number, numb
 	local barSize = rod.BarSize + (if enchant then enchant.BarBonus else 0)
 	local weightMult = 1.0 + (if enchant then enchant.WeightBonus else 0)
 
+	-- Bônus Permanente de Exploração (+5% por segredo encontrado!)
+	luck *= (1 + ExplorationService.GetPermanentLuckBonus(player))
+
+	-- Bônus do Evento Local de Área (Hotspot na água!)
+	luck *= hotspotMult
+
 	local weather = WeatherService.GetCurrentDef()
 	luck *= weather.LuckMultiplier
 	weightMult *= weather.WeightMultiplier
@@ -141,14 +294,12 @@ local function computeLuckProfile(player: Player): (number, number, number, numb
 	if WeatherService.GetCurrentState().SummonedByUserId == player.UserId then
 		luck *= 1.25
 	end
-
 	if DataService.HasActiveBoost(player, "PersonalLuck2x") then
 		luck *= 2.0
 	end
 	if DataService.HasActiveBoost(player, "WeightBoost") then
 		weightMult *= 1.5
 	end
-
 	if hasPass(player, "VIP") then
 		luck *= 1.10
 	end
@@ -158,7 +309,6 @@ local function computeLuckProfile(player: Player): (number, number, number, numb
 	if hasPass(player, "DeepRadar") then
 		weightMult *= 1.35
 	end
-
 	if friendBoostGetter then
 		luck *= (1 + friendBoostGetter(player))
 	end
@@ -166,7 +316,7 @@ local function computeLuckProfile(player: Player): (number, number, number, numb
 		luck *= serverLuckGetter()
 	end
 
-	return luck, math.clamp(barSize, 0.20, 0.72), weightMult, rod.MaxKg
+	return luck, math.clamp(barSize, 0.20, 0.72), weightMult, rod.MaxKg, rod.Id
 end
 
 local function clearHeldRelic(player: Player): ()
@@ -276,7 +426,7 @@ local function applyHeldRelicVisual(player: Player, relic: RelicInstance?): ()
 	rootVisual.Parent = character
 end
 
-local function handleCast(player: Player, requestedZoneId: unknown): ()
+local function handleCast(player: Player): ()
 	if not RateLimiter.Check(player, "SalvageCast", 0.6) then
 		return
 	end
@@ -293,13 +443,19 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 1 })
 		Remotes.Get("SalvageResult"):FireClient(player, {
 			Success = false,
-			Reason = "Inventário cheio! Venda relíquias no Cais ou coloque na Galeria.",
+			Reason = "Inventário cheio! Venda relíquias no Mercador ou exiba na Galeria.",
 		})
 		return
 	end
 
-	local zone = resolveBestZoneForPlayer(player, requestedZoneId)
-	if not zone then
+	-- Validação física rigorosa: exige água aberta na frente do personagem em bioma desbloqueado!
+	local validWater, bobberPos, zone, errReason = validateWaterCastTarget(player)
+	if not validWater or not bobberPos or not zone then
+		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.8 })
+		Remotes.Get("SalvageResult"):FireClient(player, {
+			Success = false,
+			Reason = errReason or "🌊 Aproxime-se da água de uma área desbloqueada!",
+		})
 		return
 	end
 
@@ -308,10 +464,13 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 		return
 	end
 
-	local luck, barSize, weightMult, maxKg = computeLuckProfile(player)
+	clearHeldRelic(player)
+
+	local hotspotMult, hotspotMutId, hotspotName =
+		AreaEventService.GetHotspotBonusAt(zone.Id, bobberPos)
+	local luck, barSize, weightMult, maxKg, rodId = computeLuckProfile(player, hotspotMult)
 	local weatherDef = WeatherService.GetCurrentDef()
 
-	-- Sorte impulsiona itens de menor peso de spawn (mais raros)
 	local pickedRelic = WeightedRandom.Pick(pool, function(def: RelicsConfig.RelicDef)
 		if def.Rarity == "Common" then
 			return def.Weight
@@ -328,10 +487,13 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 		return
 	end
 
-	-- Rolagem de Mutação
+	local hotspotMutChance = if hotspotMult > 1 then 0.25 else 0
 	local mutationChance = math.min(
-		0.85,
-		MutationsConfig.BaseMutationChance + weatherDef.MutationChanceBonus + ((luck - 1) * 0.04)
+		0.90,
+		MutationsConfig.BaseMutationChance
+			+ weatherDef.MutationChanceBonus
+			+ hotspotMutChance
+			+ ((luck - 1) * 0.04)
 	)
 	local pickedMutation: MutationsConfig.MutationDef? = nil
 	if rng:NextNumber() <= mutationChance then
@@ -343,6 +505,9 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 				if mut.WeatherBoostId == weatherDef.Id and mut.WeatherBoostMult then
 					w *= mut.WeatherBoostMult
 				end
+				if hotspotMutId and mut.Id == hotspotMutId then
+					w *= 4.0
+				end
 				if mut.ValueMultiplier >= 2.8 then
 					w *= passMutMult
 				end
@@ -352,13 +517,14 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 		)
 	end
 
-	-- Rolagem de Peso (curva skewed com chance de Peso Gigante)
 	local giantRoll = if rng:NextNumber()
 			< (if hasPass(player, "DeepRadar") then 0.14 else 0.07)
 		then 1.85
 		else 1.0
 	local rawKg = rng:NextNumber(pickedRelic.MinKg, pickedRelic.MaxKg) * weightMult * giantRoll
 	local clampedKg = math.floor(math.min(rawKg, maxKg) * 10) / 10
+
+	local cleanupRig = spawnPhysicalCastRig(player, rodId, bobberPos)
 
 	local token = HttpService:GenerateGUID(false)
 	activeSessions[player] = {
@@ -369,15 +535,16 @@ local function handleCast(player: Player, requestedZoneId: unknown): ()
 		WeightKg = clampedKg,
 		StartedAt = os.clock(),
 		MinDuration = GameConfig.MIN_SALVAGE_DURATION_SECONDS,
+		RigCleanup = cleanupRig,
 	}
 
 	DataService.SetTutorialStep(player, 2)
 	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Cast", Intensity = 1 })
 
-	-- Client NUNCA recebe RelicId; apenas dificuldade, barra e preview se possuir DeepRadar
+	local zoneDisplay = if hotspotName then `{zone.Name} · ⚡ {hotspotName}` else zone.Name
 	Remotes.Get("SalvageCast"):FireClient(player, {
 		Token = token,
-		ZoneName = zone.Name,
+		ZoneName = zoneDisplay,
 		Difficulty = pickedRelic.Difficulty,
 		BarSize = barSize,
 		MinDuration = GameConfig.MIN_SALVAGE_DURATION_SECONDS,
@@ -398,6 +565,9 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 		return
 	end
 	activeSessions[player] = nil
+	if session.RigCleanup then
+		session.RigCleanup()
+	end
 
 	if type(token) ~= "string" or token ~= session.Token then
 		return
@@ -412,7 +582,6 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 		return
 	end
 
-	-- Validação anti-exploit de tempo mínimo
 	local elapsed = os.clock() - session.StartedAt
 	if elapsed < (session.MinDuration - 0.25) then
 		return
@@ -436,9 +605,9 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 	DataService.AddSeasonXP(
 		player,
 		if session.RelicDef.Rarity == "Mythic"
-			then 120
-			elseif session.RelicDef.Rarity == "Legendary" then 65
-			else 20
+			then 140
+			elseif session.RelicDef.Rarity == "Legendary" then 75
+			else 22
 	)
 
 	local feedbackKind: Types.FeedbackKind = "CatchCommon"
@@ -471,6 +640,9 @@ end
 
 local function handleHoldRelic(player: Player, guid: unknown): ()
 	if not RateLimiter.Check(player, "HoldRelicRequest", 0.25) then
+		return
+	end
+	if activeSessions[player] then
 		return
 	end
 	local data = DataService.GetData(player)
@@ -530,7 +702,6 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 0.8 })
 		end
 	elseif action == "SellAllUnlocked" then
-		-- Nunca vende itens travados (Locked) ou atualmente exibidos em Pedestais da Galeria
 		local inPedestal: { [string]: boolean } = {}
 		for _, placedGuid in pairs(data.Gallery.Pedestals) do
 			inPedestal[placedGuid] = true
@@ -568,6 +739,14 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 		if not rod or data.Inventory.Rods[rod.Id] then
 			return
 		end
+		if rod.RequiredSecrets > 0 and DataService.CountSecrets(player) < rod.RequiredSecrets then
+			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.9 })
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Success = false,
+				Reason = `🧭 {rod.Name} exige {rod.RequiredSecrets} Segredos descobertos!`,
+			})
+			return
+		end
 		if DataService.SpendCurrency(player, "Coins", rod.Cost, "BuyRod", rod.Id) then
 			data.Inventory.Rods[rod.Id] = true
 			data.Inventory.EquippedRod = rod.Id
@@ -581,31 +760,23 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 			DataService.SyncSection(player, "Inventory")
 		end
 	elseif action == "UnlockZone" and type(payload) == "string" then
-		local zone = ZonesConfig.ById[payload]
-		if not zone or data.Progression.UnlockedZones[zone.Id] then
-			return
-		end
-		if DataService.SpendCurrency(player, "Coins", zone.UnlockCost, "UnlockZone", zone.Id) then
-			data.Progression.UnlockedZones[zone.Id] = true
-			DataService.SyncSection(player, "Progression")
-			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 1.2 })
-		end
+		ExplorationService.TryUnlockZone(player, payload)
 	elseif action == "TeleportZone" and type(payload) == "string" then
 		local zone = ZonesConfig.ById[payload]
 		if not zone or not data.Progression.UnlockedZones[zone.Id] then
 			return
 		end
-		-- Teleporte livre para Águas Rasas (Cais) ou com FastBoatTeleport para zonas avançadas
 		if zone.Id ~= "Shallows" and not hasPass(player, "FastBoatTeleport") then
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Success = false,
+				Reason = "⛵ Teleporte rápido exige o passe Teleporte & Barco 2x (ou caminhe pelos portões abertos!).",
+			})
 			return
 		end
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		if root and root:IsA("BasePart") then
-			local targetPos = if zone.Id == "Shallows"
-				then Vector3.new(0, 8, -12)
-				else zone.Center + Vector3.new(0, 10, zone.Radius * 0.65)
-			root.CFrame = CFrame.new(targetPos)
+			root.CFrame = CFrame.new(zone.TeleportPos)
 		end
 	elseif action == "EnchantRod" then
 		local rodId = data.Inventory.EquippedRod
@@ -630,6 +801,10 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 				DataService.SyncSection(player, "Inventory")
 				Remotes.Get("FeedbackCue")
 					:FireClient(player, { Kind = "CatchRare", Intensity = 1.0 })
+				Remotes.Get("SalvageResult"):FireClient(player, {
+					Success = false,
+					Reason = `✨ Sonda encantada com: {picked.Name} ({picked.Description})!`,
+				})
 			end
 		end
 	elseif action == "BuyTotem" and type(payload) == "string" then
@@ -659,22 +834,35 @@ function SalvageService.Init(): ()
 end
 
 function SalvageService.Start(): ()
-	Remotes.Get("SalvageCast").OnServerEvent:Connect(handleCast)
+	Remotes.Get("SalvageCast").OnServerEvent:Connect(function(player: Player)
+		handleCast(player)
+	end)
 	Remotes.Get("SalvageComplete").OnServerEvent:Connect(handleComplete)
 	Remotes.Get("HoldRelicRequest").OnServerEvent:Connect(handleHoldRelic)
 	Remotes.Get("ShopAction").OnServerEvent:Connect(handleShopAction)
 
-	-- Conecta o ProximityPrompt físico do Balcão do Mercador (Mobile + PC)
 	local world = workspace:FindFirstChild("AbyssalWorld")
 	local stand = if world then world:FindFirstChild("MerchantStand") else nil
-	local prompt = if stand then stand:FindFirstChild("QuickSellPrompt") else nil
-	if prompt and prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function(player: Player)
+	local sellPrompt = if stand then stand:FindFirstChild("QuickSellPrompt") else nil
+	if sellPrompt and sellPrompt:IsA("ProximityPrompt") then
+		sellPrompt.Triggered:Connect(function(player: Player)
 			handleShopAction(player, "SellAllUnlocked", nil)
 		end)
 	end
 
+	local anvil = if world then world:FindFirstChild("EnchantAnvil") else nil
+	local encPrompt = if anvil then anvil:FindFirstChild("QuickEnchantPrompt") else nil
+	if encPrompt and encPrompt:IsA("ProximityPrompt") then
+		encPrompt.Triggered:Connect(function(player: Player)
+			handleShopAction(player, "EnchantRod", nil)
+		end)
+	end
+
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local session = activeSessions[player]
+		if session and session.RigCleanup then
+			session.RigCleanup()
+		end
 		activeSessions[player] = nil
 	end)
 end

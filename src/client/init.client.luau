@@ -8,6 +8,8 @@ local StateController = require(script.Controllers.StateController)
 local FeedbackController = require(script.Controllers.FeedbackController)
 local AnnouncementController = require(script.Controllers.AnnouncementController)
 local WeatherVisualController = require(script.Controllers.WeatherVisualController)
+local ExplorationVisualController = require(script.Controllers.ExplorationVisualController)
+local AreaEventVisualController = require(script.Controllers.AreaEventVisualController)
 local GalleryVisualController = require(script.Controllers.GalleryVisualController)
 local SalvageController = require(script.Controllers.SalvageController)
 local TradeController = require(script.Controllers.TradeController)
@@ -24,6 +26,8 @@ local CONTROLLERS: { ControllerModule } = {
 	FeedbackController,
 	AnnouncementController,
 	WeatherVisualController,
+	ExplorationVisualController,
+	AreaEventVisualController,
 	GalleryVisualController,
 	SalvageController,
 	TradeController,

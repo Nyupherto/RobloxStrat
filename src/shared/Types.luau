@@ -28,6 +28,18 @@ export type WeatherState = {
 	SummonedByUserId: number?,
 }
 
+export type AreaEventState = {
+	EventId: string,
+	ZoneId: string,
+	Name: string,
+	Position: Vector3,
+	Radius: number,
+	LuckMultiplier: number,
+	BoostedMutationId: string?,
+	ColorHex: string,
+	EndsAt: number,
+}
+
 export type SystemBroadcastPayload = {
 	Message: string,
 	Category: BroadcastCategory,
@@ -63,6 +75,7 @@ export type PlayerProfile = {
 	Catalog: {
 		DiscoveredRelics: { [string]: boolean },
 		DiscoveredMutations: { [string]: boolean },
+		DiscoveredSecrets: { [string]: boolean },
 	},
 	Progression: {
 		UnlockedZones: { [string]: boolean },

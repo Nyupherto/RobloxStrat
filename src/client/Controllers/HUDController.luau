@@ -9,6 +9,7 @@ local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
 local MutationsConfig = require(ReplicatedStorage.Shared.Config.MutationsConfig)
 local RodsConfig = require(ReplicatedStorage.Shared.Config.RodsConfig)
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
+local ExplorationConfig = require(ReplicatedStorage.Shared.Config.ExplorationConfig)
 local MonetizationConfig = require(ReplicatedStorage.Shared.Config.MonetizationConfig)
 local RetentionConfig = require(ReplicatedStorage.Shared.Config.RetentionConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
@@ -374,17 +375,21 @@ local function renderModalContent(): ()
 
 		for _, zone in ipairs(ZonesConfig.List) do
 			local unlocked = profile.Progression.UnlockedZones[zone.Id] == true
-			local zCard = makeRowCard(modalScroll, 56, Color3.fromHex(zone.AccentColorHex))
+			local zCard = makeRowCard(modalScroll, 60, Color3.fromHex(zone.AccentColorHex))
 			local zLbl = Instance.new("TextLabel")
 			zLbl.Size = UDim2.new(1, -135, 1, -8)
 			zLbl.Position = UDim2.fromOffset(12, 4)
 			zLbl.BackgroundTransparency = 1
 			zLbl.TextXAlignment = Enum.TextXAlignment.Left
+			zLbl.TextWrapped = true
 			zLbl.Font = Enum.Font.GothamBold
-			zLbl.TextSize = 13
+			zLbl.TextSize = 12
 			zLbl.TextColor3 = Color3.fromHex(zone.AccentColorHex)
-			zLbl.Text =
-				`🌊 {zone.Name} ({if unlocked then "Desbloqueada" else `{zone.UnlockCost}💰`})`
+			local reqStr = if unlocked
+				then "Desbloqueada"
+				elseif zone.RequiredSecrets > 0 then `Exige {zone.RequiredSecrets} Segredos`
+				else `{zone.UnlockCost}💰`
+			zLbl.Text = `🌊 {zone.Name} ({reqStr})\n{zone.Description}`
 			zLbl.Parent = zCard
 			makePillButton(
 				zCard,
@@ -397,6 +402,58 @@ local function renderModalContent(): ()
 						:FireServer(if unlocked then "TeleportZone" else "UnlockZone", zone.Id)
 				end
 			)
+		end
+	elseif activeModal == "Explore" then
+		ensureListLayout()
+		local foundMap = profile.Catalog.DiscoveredSecrets or {}
+		local foundCount = 0
+		for _ in pairs(foundMap) do
+			foundCount += 1
+		end
+		local permBonusPct =
+			math.floor(foundCount * ExplorationConfig.LuckBonusPerSecret * 100 + 0.5)
+		modalTitle.Text =
+			`🧭 Exploração ({foundCount}/{ExplorationConfig.TotalSecrets} Segredos · +{permBonusPct}% Sorte)`
+
+		local summary = makeRowCard(modalScroll, 56, Color3.fromRGB(236, 72, 153))
+		local sumLbl = Instance.new("TextLabel")
+		sumLbl.Size = UDim2.new(1, -20, 1, -8)
+		sumLbl.Position = UDim2.fromOffset(10, 4)
+		sumLbl.BackgroundTransparency = 1
+		sumLbl.TextXAlignment = Enum.TextXAlignment.Left
+		sumLbl.TextWrapped = true
+		sumLbl.Font = Enum.Font.GothamBold
+		sumLbl.TextSize = 12
+		sumLbl.TextColor3 = Color3.fromRGB(244, 114, 182)
+		sumLbl.Text =
+			`✦ Santuário Astral Secreto: {math.min(foundCount, 8)}/8 Segredos necessários para romper o Portão Rúnico no fundo do Templo do Eclipse!`
+		sumLbl.Parent = summary
+
+		for _, sec in ipairs(ExplorationConfig.Secrets) do
+			local isFound = foundMap[sec.Id] == true
+			local zoneDef = ZonesConfig.ById[sec.ZoneId]
+			local zName = if zoneDef then zoneDef.Name else sec.ZoneId
+			local card = makeRowCard(
+				modalScroll,
+				64,
+				if isFound then Color3.fromHex(sec.ColorHex) else BORDER_SUBTLE
+			)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -24, 1, -10)
+			lbl.Position = UDim2.fromOffset(12, 5)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextWrapped = true
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 12
+			lbl.TextColor3 = if isFound
+				then Color3.fromHex(sec.ColorHex)
+				else Color3.fromRGB(203, 213, 225)
+			lbl.Text = if isFound
+				then `✓ [{zName}] {sec.Name} (+5% Sorte)\n"{sec.Lore}"`
+				else `🔒 [{zName}] ??? (+{sec.RewardCoins}💰 & +5% Sorte)\n💡 Pista: {sec.Hint}`
+			lbl.Parent = card
 		end
 	elseif activeModal == "Catalog" then
 		-- Grade visual 3 colunas com Miniaturas 3D e Silhuetas misteriosas!
@@ -759,8 +816,8 @@ local function buildHud(): ()
 
 	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)
 	local nav = Instance.new("Frame")
-	nav.Size = UDim2.fromOffset(126, 274)
-	nav.Position = UDim2.new(0, 14, 0.5, -110)
+	nav.Size = UDim2.fromOffset(126, 318)
+	nav.Position = UDim2.new(0, 14, 0.5, -132)
 	nav.BackgroundTransparency = 1
 	nav.Parent = screenGui
 
@@ -771,6 +828,7 @@ local function buildHud(): ()
 	local buttons = {
 		{ Label = "🎒  Mochila", Key = "Inventory", Accent = Color3.fromRGB(56, 189, 248) },
 		{ Label = "⚓  Sondas", Key = "Gear", Accent = Color3.fromRGB(34, 211, 238) },
+		{ Label = "🧭  Explorar", Key = "Explore", Accent = Color3.fromRGB(244, 114, 182) },
 		{ Label = "📖  Catálogo", Key = "Catalog", Accent = Color3.fromRGB(129, 140, 248) },
 		{ Label = "💎  Loja", Key = "Shop", Accent = Color3.fromRGB(192, 132, 252) },
 		{ Label = "🎁  Prêmios", Key = "Rewards", Accent = Color3.fromRGB(52, 211, 153) },

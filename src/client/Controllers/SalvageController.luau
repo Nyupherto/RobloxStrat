@@ -8,7 +8,6 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
-local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
@@ -77,11 +76,11 @@ local function updateFtueBeam(): ()
 		return
 	end
 
-	local targetPosition = Vector3.new(0, 3.2, -45)
+	local targetPosition = Vector3.new(0, 3.2, -50)
 	if step == 3 then
-		targetPosition = Vector3.new(-19, 5.5, 6)
+		targetPosition = Vector3.new(-25, 5.5, 10)
 	elseif step == 4 then
-		targetPosition = Vector3.new(54, 3.5, -12)
+		targetPosition = Vector3.new(62, 3.5, 34)
 	end
 
 	if not ftueTargetPart then
@@ -136,75 +135,73 @@ local function buildMobileFriendlyUI(): ()
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 
-	-- Botão principal estilizado com gradiente oceânico e feedback tátil suave
+	-- Botão principal com gradiente em camada separada para manter o texto 100% BRANCO NÍTIDO!
 	local castBtn = Instance.new("TextButton")
 	castBtn.Name = "CastButton"
-	castBtn.Size = UDim2.fromOffset(204, 54)
-	castBtn.Position = UDim2.new(0.5, -102, 1, -76)
-	castBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	castBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	castBtn.Font = Enum.Font.GothamBold
-	castBtn.TextSize = 16
-	castBtn.Text = "⚓  LANÇAR SONDA"
+	castBtn.Size = UDim2.fromOffset(214, 54)
+	castBtn.Position = UDim2.new(0.5, -107, 1, -76)
+	castBtn.BackgroundTransparency = 1
+	castBtn.Text = ""
 	castBtn.AutoButtonColor = false
 	castBtn.Parent = screenGui
 
+	local castBg = Instance.new("Frame")
+	castBg.Name = "GradientBg"
+	castBg.Size = UDim2.fromScale(1, 1)
+	castBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	castBg.BorderSizePixel = 0
+	castBg.ZIndex = 1
+	castBg.Parent = castBtn
+
 	local castGrad = Instance.new("UIGradient")
 	castGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 165, 233)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(2, 132, 199)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(79, 70, 229)),
 	})
 	castGrad.Rotation = 25
-	castGrad.Parent = castBtn
+	castGrad.Parent = castBg
 
 	local castCorner = Instance.new("UICorner")
 	castCorner.CornerRadius = UDim.new(1, 0)
-	castCorner.Parent = castBtn
+	castCorner.Parent = castBg
 
 	local castStroke = Instance.new("UIStroke")
 	castStroke.Color = Color3.fromRGB(186, 230, 253)
-	castStroke.Transparency = 0.25
-	castStroke.Thickness = 1.8
-	castStroke.Parent = castBtn
+	castStroke.Transparency = 0.15
+	castStroke.Thickness = 2
+	castStroke.Parent = castBg
+
+	local castText = Instance.new("TextLabel")
+	castText.Size = UDim2.fromScale(1, 1)
+	castText.BackgroundTransparency = 1
+	castText.Font = Enum.Font.GothamBold
+	castText.TextSize = 16
+	castText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	castText.TextStrokeColor3 = Color3.fromRGB(15, 23, 42)
+	castText.TextStrokeTransparency = 0.45
+	castText.Text = "⚓  LANÇAR SONDA"
+	castText.ZIndex = 2
+	castText.Parent = castBtn
 	castButton = castBtn
 
 	castBtn.MouseEnter:Connect(function()
-		TweenService:Create(
-			castBtn,
-			TweenInfo.new(0.15),
-			{ Size = UDim2.fromOffset(212, 56), Position = UDim2.new(0.5, -106, 1, -77) }
-		):Play()
+		TweenService:Create(castBtn, TweenInfo.new(0.15), {
+			Size = UDim2.fromOffset(222, 56),
+			Position = UDim2.new(0.5, -111, 1, -77),
+		}):Play()
 	end)
 	castBtn.MouseLeave:Connect(function()
-		TweenService:Create(
-			castBtn,
-			TweenInfo.new(0.15),
-			{ Size = UDim2.fromOffset(204, 54), Position = UDim2.new(0.5, -102, 1, -76) }
-		):Play()
+		TweenService:Create(castBtn, TweenInfo.new(0.15), {
+			Size = UDim2.fromOffset(214, 54),
+			Position = UDim2.new(0.5, -107, 1, -76),
+		}):Play()
 	end)
 
 	castBtn.Activated:Connect(function()
 		if activeToken then
 			return
 		end
-		local character = localPlayer.Character
-		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		local bestZoneId = "Shallows"
-		if root and root:IsA("BasePart") then
-			local bestDist = math.huge
-			for _, z in ipairs(ZonesConfig.List) do
-				local d = (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(
-					z.Center.X,
-					0,
-					z.Center.Z
-				)).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestZoneId = z.Id
-				end
-			end
-		end
-		Remotes.Get("SalvageCast"):FireServer(bestZoneId)
+		Remotes.Get("SalvageCast"):FireServer()
 	end)
 
 	-- Toast refinado abaixo do banner de clima

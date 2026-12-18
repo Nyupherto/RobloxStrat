@@ -9,6 +9,8 @@ local TelemetryService = require(script.Services.TelemetryService)
 local DataService = require(script.Services.DataService)
 local AnnouncementService = require(script.Services.AnnouncementService)
 local WeatherService = require(script.Services.WeatherService)
+local AreaEventService = require(script.Services.AreaEventService)
+local ExplorationService = require(script.Services.ExplorationService)
 local MonetizationService = require(script.Services.MonetizationService)
 local RetentionService = require(script.Services.RetentionService)
 local TradeService = require(script.Services.TradeService)
@@ -28,6 +30,8 @@ local SERVICES: { ServiceModule } = {
 	DataService,
 	AnnouncementService,
 	WeatherService,
+	AreaEventService,
+	ExplorationService,
 	MonetizationService,
 	RetentionService,
 	TradeService,
@@ -38,7 +42,6 @@ local SERVICES: { ServiceModule } = {
 
 Remotes.Init()
 
--- Injeção de hooks desacoplados (zero dependência circular)
 RetentionService.SetPassChecker(MonetizationService.HasPass)
 SalvageService.SetHooks({
 	HasPass = MonetizationService.HasPass,

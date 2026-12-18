@@ -2,83 +2,78 @@
 
 Projeto completo em **Luau (`--!strict`)** com fluxo externo via **Rojo 7.4**, **Rokit**, **Wally**, **Selene** e **StyLua**, estruturado em arquitetura modular *Single-Script* (Services no servidor, Controllers no cliente e configurações *data-driven* compartilhadas).
 
-## Pré-requisitos
+## Destaques Técnicos (v2.0 — Mundo Monumental & Exploração)
 
-- [Rokit](https://github.com/rojo-rbx/rokit)
-- [Roblox Studio](https://create.roblox.com/) (para abrir o `.rbxlx` gerado ou sincronizar via plugin Rojo)
+- **Continente Costeiro em Fjord (`2.400+ studs`):** 5 Biomas distintos (*Porto de Solis*, *Lagoon de Coral & Ruínas de Atlante*, *Caldeira de Obsidiana*, *Trincheira Abissal & Templo do Eclipse* e o subterrâneo secreto *Santuário Astral*) gerados com Terreno Real (`workspace.Terrain`), oclusão por muralhas de cânion e rede completa de pontes/passarelas.
+- **Barreiras Físicas & Anti-Bypass:** Portões místicos que dissolvem localmente por cliente após desbloqueio + validação espacial no servidor.
+- **Exploração & Segredos (`15 Artefatos`):** Escondidos em cavernas, trilhas no farol, arcos de coral e ruínas; concedem bônus permanente de sorte e destravam o 5º Bioma Secreto e a 6ª Sonda (*Cetro Astral*).
+- **Eventos Vivos de Área (Hotspots na Água):** Vórtices físicos dinâmicos em cada bioma com multiplicadores locais de sorte e mutação.
+- **Pesca Físicamente Vinculada à Água:** Verificação real de voxels de água + raycast no servidor, Sonda 3D na mão, linha curva (`Beam`) e boia luminosa na superfície.
+- **UI Dark-Glass + Miniaturas 3D (`ViewportFrame`):** Zero sobreposição com a Topbar do Roblox, corrida (`LeftShift` / botão Mobile) e pré-visualização 3D das 40 Relíquias e 6 Sondas.
 
 ## Build & Execução Rápida
 
 ```bash
-# 1. Instalar ferramentas do projeto (Rojo, Wally, Selene, StyLua)
 rokit install
-
-# 2. Instalar dependências Luau
 wally install
-
-# 3. Validar qualidade estática e gerar o arquivo jogável (.rbxlx)
 selene src
 rojo build -o AbyssalSalvage.rbxlx
-
-# (Opcional) Sincronizar ao vivo com o Roblox Studio
-rojo serve
 ```
 
-> **Greybox 3D Automático:** Ao abrir `AbyssalSalvage.rbxlx` no Roblox Studio e pressionar **Play (F5)**, o `WorldBootstrapService` gera automaticamente o Cais Central, o Balcão do Mercador, as 3 Zonas de Profundidade, as 12 Balsas/Galerias com Pedestais e os 24 modelos base das Relíquias caso ainda não existam no mapa.
-
-## Estrutura de Pastas (v1.0 Completa — Módulos 1 a 5)
+## Estrutura de Pastas
 
 ```text
-default.project.json                      # Workspace (StreamingEnabled=true) + árvore Rojo
+default.project.json                            # Workspace (StreamingEnabled=true) + árvore Rojo
 src/
 ├── shared/
-│   ├── Types.luau                        # Contratos Luau --!strict (Schema v2)
+│   ├── Types.luau                              # Contratos Luau --!strict
 │   ├── Config/
-│   │   ├── GameConfig.luau               # GROUP_ID, Server Size, Friend Boost e Funil de Onboarding
-│   │   ├── RelicsConfig.luau             # 24 relíquias em 3 zonas de profundidade
-│   │   ├── MutationsConfig.luau          # 6 mutações procedurais com multiplicadores e VFX
-│   │   ├── RodsConfig.luau               # 5 sondas + 4 encantamentos (Coin Sink)
-│   │   ├── ZonesConfig.luau              # 3 zonas de profundidade com coordenadas e desbloqueio
-│   │   ├── WeatherConfig.luau            # Climas naturais (ciclo 45m) + Tempestade Cósmica
-│   │   ├── MonetizationConfig.luau       # Definições técnicas de Gamepasses, DevProducts e Forever Pack
-│   │   └── RetentionConfig.luau          # Daily Streak, Baús de Sessão, Codes, Totens e Season Pass (30 níveis)
+│   │   ├── GameConfig.luau                     # Constantes centrais e etapas do funil
+│   │   ├── ZonesConfig.luau                    # 5 Biomas monumentais, limites Z e atmosfera
+│   │   ├── RelicsConfig.luau                   # 40 relíquias exclusivas (8 por bioma)
+│   │   ├── MutationsConfig.luau                # 6 mutações procedurais
+│   │   ├── RodsConfig.luau                     # 6 sondas (incluindo Cetro Astral) + encantamentos
+│   │   ├── ExplorationConfig.luau              # 15 Segredos físicos + 5 Eventos Locais de Área
+│   │   ├── WeatherConfig.luau                  # Climas globais naturais e invocáveis
+│   │   ├── MonetizationConfig.luau             # Definições técnicas de Passes e DevProducts
+│   │   └── RetentionConfig.luau                # Streaks, Baús de Sessão, Codes, Totens e Season Pass
 │   ├── Util/
-│   │   ├── WeightedRandom.luau           # Sorteio ponderado determinístico
-│   │   └── RelicValueCalc.luau           # Cálculo de valor de venda, renda passiva e formatação
+│   │   ├── WeightedRandom.luau                 # Sorteio ponderado determinístico
+│   │   └── RelicValueCalc.luau                 # Fórmulas de venda, renda passiva e formatação
 │   └── Net/
-│       ├── Remotes.luau                  # Criação (Server) e lookup (Client) centralizados
-│       └── RateLimiter.luau              # Proteção anti-spam por jogador e ação
+│       ├── Remotes.luau                        # RemoteEvents centralizados
+│       └── RateLimiter.luau                    # Proteção anti-spam por jogador
 ├── server/
-│   ├── init.server.luau                  # Bootstrapper determinístico (Init -> Start) + injeção de hooks
+│   ├── init.server.luau                        # Bootstrapper determinístico
 │   └── Services/
-│       ├── WorldBootstrapService.luau    # Construtor 3D Greybox automático + templates de relíquias
-│       ├── PolicyComplianceService.luau  # Cache regional/etário do PolicyService
-│       ├── TelemetryService.luau         # Wrapper do AnalyticsService (Funnel + Economy Source/Sink)
-│       ├── DataService.luau              # Persistência ProfileStore (Session Lock, saldo, inventário)
-│       ├── AnnouncementService.luau      # Broadcasts globais de prova social e eventos
-│       ├── WeatherService.luau           # Relógio determinístico + fila prioritária de climas invocados
-│       ├── SalvageService.luau           # Extração autoritativa (SessionToken, MinDuration), Hold Relic e Loja
-│       ├── GalleryService.luau           # Alocação de balsas, pedestais 6->12 e renda passiva com cap 4h
-│       ├── MonetizationService.luau      # ProcessReceipt idempotente, Gamepasses, Gift e Forever Pack
-│       ├── RetentionService.luau         # Streaks, Baús de Sessão, Friend Boost, Grupo, Codes e Season Pass
-│       ├── TradeService.luau             # Trocas atômicas (lock duplo, countdown 3s, PolicyService)
-│       └── AdminService.luau             # Comandos administrativos travados por UserId numérico + Studio guard
+│       ├── WorldBootstrapService.luau          # Terreno/Água real, 5 Biomas, Portões, Marina e 15 Segredos
+│       ├── PolicyComplianceService.luau        # Cache regional/etário do PolicyService
+│       ├── TelemetryService.luau               # Wrapper do AnalyticsService
+│       ├── DataService.luau                    # Persistência ProfileStore + controle de inventário/segredos
+│       ├── AnnouncementService.luau            # Broadcasts globais no servidor
+│       ├── WeatherService.luau                 # Climas globais sincronizados
+│       ├── AreaEventService.luau               # Hotspots dinâmicos na água de cada bioma
+│       ├── ExplorationService.luau             # Coleta autoritativa dos 15 Segredos + Portões + Anti-Noclip
+│       ├── SalvageService.luau                 # Validação voxel de água, rig 3D (Sonda/Linha/Boia) e Loja
+│       ├── GalleryService.luau                 # Marina de Balsas, pedestais 6->12 e renda passiva
+│       ├── MonetizationService.luau            # ProcessReceipt idempotente, Passes e Gifts
+│       ├── RetentionService.luau               # Streaks, Baús, Friend Boost, Codes e Season Pass
+│       ├── TradeService.luau                   # Trocas atômicas seguras
+│       └── AdminService.luau                   # Ferramentas administrativas travadas por UserId
 └── client/
-    ├── init.client.luau                  # Bootstrapper determinístico de Controllers
+    ├── init.client.luau                        # Bootstrapper determinístico de Controllers
+    ├── Util/
+    │   └── ViewportPreview.luau                # Miniaturas 3D ao vivo (Relíquias e Sondas)
     └── Controllers/
-        ├── DeviceController.luau         # Detecção Phone/Tablet/Desktop/Console e UIScale responsivo
-        ├── StateController.luau          # Estado replicado (somente leitura no cliente)
-        ├── FeedbackController.luau       # HapticService, áudio dinâmico e camera shake
-        ├── AnnouncementController.luau   # Mensagens RichText seguras no TextChatService (RBXSystem)
-        ├── WeatherVisualController.luau  # Iluminação dinâmica (Lighting Tween) e banner de clima
-        ├── GalleryVisualController.luau  # Troféus 3D procedurais nos pedestais (sem carga no servidor)
-        ├── SalvageController.luau        # Minigame 60fps Mobile-First + Beam de onboarding FTUE
-        ├── TradeController.luau          # Interface responsiva de convites e trocas
-        └── HUDController.luau            # HUD, Mochila, Sondas/Zonas/Totens, Catálogo 0/24, Loja e Prêmios
+        ├── DeviceController.luau               # Detecção mobile/desktop e UIScale
+        ├── StateController.luau                # Estado replicado no cliente
+        ├── FeedbackController.luau             # HapticService, áudio e camera shake
+        ├── AnnouncementController.luau         # Mensagens RichText seguras no TextChatService
+        ├── WeatherVisualController.luau        # Transição de clima global e banner
+        ├── ExplorationVisualController.luau    # Portões client-side, atmosfera por bioma, Sprint e Farol
+        ├── AreaEventVisualController.luau      # Vórtices 3D animados dos eventos de área
+        ├── GalleryVisualController.luau        # Troféus 3D procedurais nos pedestais
+        ├── SalvageController.luau              # Minigame 60fps Mobile-First + Beam FTUE
+        ├── TradeController.luau                # UI de trocas com miniaturas 3D
+        └── HUDController.luau                  # HUD Dark-Glass, Mochila, Sondas, Explorar 0/15 e Catálogo 0/40
 ```
-
-## Qualidade & Validação
-
-- 100% dos módulos `.luau` utilizam `--!strict`.
-- Validado com `selene src` (**0 errors, 0 warnings**) e formatado com `stylua`.
-- Toda regra econômica, validação de entradas e persistência roda exclusivamente no **Server**.
