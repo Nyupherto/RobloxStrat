@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
+local AudioController = require(script.Parent.AudioController)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
@@ -218,6 +219,9 @@ local function buildExplorationOverlay(): ()
 end
 
 local function showBiomeTransition(zone: ZonesConfig.ZoneDef): ()
+	-- Crossfade gradual de 2.5s na música e ambiência ao cruzar o portal do bioma!
+	AudioController.SetBiome(zone.Id)
+
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmo then
 		TweenService:Create(atmo, TweenInfo.new(2.0, Enum.EasingStyle.Sine), {
@@ -279,7 +283,7 @@ local function syncGatesAndSecrets(): ()
 					Transparency = if unlocked then 0.94 else 0.25,
 				}):Play()
 
-				local prompt = gate:FindFirstChild("GateUnlockPrompt")
+				local prompt = gate:FindFirstChild("GateUnlockPrompt", true)
 				if prompt and prompt:IsA("ProximityPrompt") then
 					prompt.Enabled = not unlocked
 				end
@@ -366,6 +370,23 @@ function ExplorationVisualController.Start(): ()
 				if orb and orb:IsA("BasePart") and plinth and plinth:IsA("BasePart") then
 					local bob = math.sin(now * 2.4 + idx) * 0.35
 					orb.CFrame = CFrame.new(plinth.Position + Vector3.new(0, 2.5 + bob, 0))
+				end
+			end
+		end
+
+		-- Prompt do Baú do Barco só aparece quando a CÂMERA está próxima (<= 24 studs) e o jogador NÃO está pilotando!
+		local boatsFolder = workspace:FindFirstChild("AbyssalBoats")
+		local camera = workspace.CurrentCamera
+		if boatsFolder and camera then
+			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+			local isDriving = humanoid ~= nil and humanoid.SeatPart ~= nil
+			local camPos = camera.CFrame.Position
+			for _, boatModel in ipairs(boatsFolder:GetChildren()) do
+				local chest = boatModel:FindFirstChild("BoatCargoChest")
+				local prompt = if chest then chest:FindFirstChild("BoatCargoPrompt") else nil
+				if chest and chest:IsA("BasePart") and prompt and prompt:IsA("ProximityPrompt") then
+					local camDist = (camPos - chest.Position).Magnitude
+					prompt.Enabled = (not isDriving) and (camDist <= 24)
 				end
 			end
 		end

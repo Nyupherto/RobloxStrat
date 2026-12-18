@@ -64,11 +64,12 @@ function ExplorationService.TryUnlockZone(player: Player, zoneId: string): boole
 	end
 
 	data.Progression.UnlockedZones[zone.Id] = true
+	DataService.SetTutorialStep(player, 6)
 	DataService.SyncSection(player, "Progression")
-	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "CatchMythic", Intensity = 1.2 })
+	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 1.2 })
 	Remotes.Get("SalvageResult"):FireClient(player, {
-		Success = false,
-		Reason = `🔓 Portão aberto: {zone.Name}!`,
+		Status = "Success",
+		Message = `🔓 Portão aberto: {zone.Name}! Boa navegação!`,
 	})
 
 	if zone.RequiredSecrets > 0 then
@@ -119,10 +120,10 @@ local function tryCollectSecret(player: Player, secretId: string): ()
 	DataService.AddSeasonXP(player, secret.RewardXP)
 
 	local totalFound = DataService.CountSecrets(player)
-	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "CatchRare", Intensity = 1.3 })
+	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "CatchRare", Intensity = 1.1 })
 	Remotes.Get("SalvageResult"):FireClient(player, {
-		Success = false,
-		Reason = `✦ Segredo Descoberto ({totalFound}/{ExplorationConfig.TotalSecrets}): {secret.Name}! (+5% Sorte Perm.)`,
+		Status = "Success",
+		Message = `✦ Segredo Descoberto ({totalFound}/{ExplorationConfig.TotalSecrets}): {secret.Name}! (+5% Sorte Perm.)`,
 	})
 
 	if
@@ -147,7 +148,7 @@ local function bindWorldPrompts(): ()
 	if gates then
 		for _, gatePart in ipairs(gates:GetChildren()) do
 			local zoneId = gatePart:GetAttribute("ZoneId")
-			local prompt = gatePart:FindFirstChild("GateUnlockPrompt")
+			local prompt = gatePart:FindFirstChild("GateUnlockPrompt", true)
 			if type(zoneId) == "string" and prompt and prompt:IsA("ProximityPrompt") then
 				prompt.Triggered:Connect(function(player: Player)
 					ExplorationService.TryUnlockZone(player, zoneId)

@@ -16,6 +16,7 @@ local RetentionConfig = require(ReplicatedStorage.Shared.Config.RetentionConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
 local ViewportPreview = require(script.Parent.Parent.Util.ViewportPreview)
+local AudioController = require(script.Parent.AudioController)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
@@ -945,8 +946,9 @@ local function spawnCoinDeltaFloat(delta: number): ()
 		end
 	end)
 
-	-- Pop suave e alegre no painel de moedas quando ganha dinheiro (sem tremer!)
+	-- Pop suave e alegre + som de moeda quando ganha dinheiro (sem tremer!)
 	if isGain then
+		AudioController.PlaySFX("CoinGain")
 		topCoinsCard.Size = UDim2.fromOffset(224, 44)
 		TweenService:Create(
 			topCoinsCard,
@@ -1039,6 +1041,24 @@ local function buildHud(): ()
 		Remotes.Get("GalleryAction"):FireServer("ClaimIncome")
 	end)
 	galleryIncomeBtn = galBtn
+
+	-- Botão discreto de Áudio (🔊 / 🔇) ao lado do painel de Moedas
+	local muteBtn = Instance.new("TextButton")
+	muteBtn.Name = "AudioMuteButton"
+	muteBtn.Size = UDim2.fromOffset(40, 40)
+	muteBtn.Position = UDim2.fromOffset(238, 10)
+	muteBtn.BackgroundColor3 = SURFACE_DARK
+	muteBtn.BackgroundTransparency = 0.14
+	muteBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
+	muteBtn.Font = Enum.Font.GothamBold
+	muteBtn.TextSize = 16
+	muteBtn.Text = "🔊"
+	muteBtn.Parent = screenGui
+	styleGlass(muteBtn, 12, BORDER_SUBTLE, 0.45)
+	muteBtn.Activated:Connect(function()
+		local muted = AudioController.ToggleMute()
+		muteBtn.Text = if muted then "🔇" else "🔊"
+	end)
 
 	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)
 	local nav = Instance.new("Frame")

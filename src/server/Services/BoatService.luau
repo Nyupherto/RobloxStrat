@@ -1,6 +1,7 @@
 --!strict
 
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,7 +18,8 @@ type ActiveBoat = {
 	Seat: VehicleSeat,
 	CargoLabel: TextLabel?,
 	LinearVel: LinearVelocity,
-	AngularVel: AngularVelocity,
+	AlignOri: AlignOrientation,
+	Yaw: number,
 	WakeEmitter: ParticleEmitter?,
 	Def: BoatsConfig.BoatDef,
 }
@@ -25,8 +27,26 @@ type ActiveBoat = {
 local BoatService = {}
 
 local BOAT_TAG = "AbyssalBoat"
+local BOAT_COLLISION_GROUP = "PlayerBoat"
+local GATE_COLLISION_GROUP = "BiomeGate"
 local WATER_SURFACE_Y = 0.55
 local CARGO_INTERACT_RANGE = 30
+
+local function setupBoatCollisionGroups(): ()
+	pcall(function()
+		PhysicsService:RegisterCollisionGroup(BOAT_COLLISION_GROUP)
+	end)
+	pcall(function()
+		PhysicsService:RegisterCollisionGroup(GATE_COLLISION_GROUP)
+	end)
+	pcall(function()
+		PhysicsService:CollisionGroupSetCollidable(
+			BOAT_COLLISION_GROUP,
+			GATE_COLLISION_GROUP,
+			false
+		)
+	end)
+end
 
 local activeBoats: { [Player]: ActiveBoat } = {}
 local passChecker: ((player: Player, passKey: string) -> boolean)? = nil
@@ -71,7 +91,8 @@ local function hasFastBoatPass(player: Player): boolean
 	return data ~= nil and data.Entitlements.GiftedPasses.FastBoatTeleport == true
 end
 
-local function isWaterAt(pos: Vector3): boolean
+local function isWaterAt(pos: Vector3, ignoreChar: Instance?): boolean
+	-- 1. Confirma voxels reais de água no terreno
 	local region = Region3.new(pos - Vector3.new(3, 6, 3), pos + Vector3.new(3, 4, 3))
 		:ExpandToGrid(4)
 	local materials = workspace.Terrain:ReadVoxels(region, 4)
@@ -90,7 +111,36 @@ local function isWaterAt(pos: Vector3): boolean
 			end
 		end
 	end
-	return hasWater and not blockedAbove
+	if not hasWater or blockedAbove then
+		return false
+	end
+
+	-- 2. Rejeita qualquer ponto com píer, cais, balsa ou obstáculo acima/ao redor do casco!
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	overlapParams.FilterDescendantsInstances = if ignoreChar then { ignoreChar } else {}
+	local blockingParts = workspace:GetPartBoundsInBox(
+		CFrame.new(pos.X, pos.Y + 4.0, pos.Z),
+		Vector3.new(13, 10, 20),
+		overlapParams
+	)
+	for _, p in ipairs(blockingParts) do
+		if p.CanCollide and p.Transparency < 0.95 then
+			return false
+		end
+	end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = if ignoreChar then { ignoreChar } else {}
+	rayParams.IgnoreWater = true
+	local roofHit =
+		workspace:Raycast(Vector3.new(pos.X, 26, pos.Z), Vector3.new(0, -26, 0), rayParams)
+	if roofHit and roofHit.Instance.CanCollide then
+		return false
+	end
+
+	return true
 end
 
 local function findWaterSpawnCFrame(player: Player): CFrame
@@ -102,26 +152,28 @@ local function findWaterSpawnCFrame(player: Player): CFrame
 		local right = dir:Cross(Vector3.new(0, 1, 0)).Unit
 
 		local offsets = {
-			dir * 16,
-			dir * 26,
-			dir * 38,
-			right * 18,
-			-right * 18,
-			-dir * 20,
+			dir * 18,
+			dir * 28,
+			dir * 42,
+			right * 22,
+			-right * 22,
+			dir * 20 + right * 18,
+			dir * 20 - right * 18,
+			-dir * 24,
 		}
 		for _, offset in ipairs(offsets) do
 			local candidate =
 				Vector3.new(root.Position.X + offset.X, WATER_SURFACE_Y, root.Position.Z + offset.Z)
-			if isWaterAt(candidate) then
+			if isWaterAt(candidate, character) then
 				return CFrame.lookAt(candidate, candidate + dir)
 			end
 		end
 	end
 
-	-- Fallback seguro: doca de lançamento na Baía Dourada em frente ao Cais Central
+	-- Fallback garantido em mar aberto limpo ao lado do Cais (nunca sob o píer!)
 	return CFrame.lookAt(
-		Vector3.new(18, WATER_SURFACE_Y, -24),
-		Vector3.new(18, WATER_SURFACE_Y, -40)
+		Vector3.new(28, WATER_SURFACE_Y, -38),
+		Vector3.new(28, WATER_SURFACE_Y, -56)
 	)
 end
 
@@ -329,9 +381,9 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	chestPrompt.Name = "BoatCargoPrompt"
 	chestPrompt.ObjectText = `Baú do {def.Name}`
 	chestPrompt.ActionText = "Guardar / Retirar Relíquias"
-	chestPrompt.MaxActivationDistance = 12
+	chestPrompt.MaxActivationDistance = 8
 	chestPrompt.HoldDuration = 0
-	chestPrompt.RequiresLineOfSight = false
+	chestPrompt.RequiresLineOfSight = true
 	chestPrompt.Parent = chest
 
 	chestPrompt.Triggered:Connect(function(triggerPlayer: Player)
@@ -427,11 +479,22 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	linearVel.PlaneVelocity = Vector2.zero
 	linearVel.Parent = hull
 
-	local angularVel = Instance.new("AngularVelocity")
-	angularVel.Attachment0 = centerAtt
-	angularVel.MaxTorque = 5e5
-	angularVel.AngularVelocity = Vector3.zero
-	angularVel.Parent = hull
+	-- Estabilizador absoluto via AlignOrientation (Pitch=0, Roll=0 sempre — IMPOSSÍVEL dar pirueta!)
+	local _, initYaw, _ = spawnCF:ToOrientation()
+	local alignOri = Instance.new("AlignOrientation")
+	alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	alignOri.Attachment0 = centerAtt
+	alignOri.CFrame = CFrame.Angles(0, initYaw, 0)
+	alignOri.MaxTorque = 1e6
+	alignOri.Responsiveness = 35
+	alignOri.Parent = hull
+
+	-- Coloca todas as peças do barco no grupo "PlayerBoat" (não trava na barreira server-side do portal!)
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.CollisionGroup = BOAT_COLLISION_GROUP
+		end
+	end
 
 	local boatFolder = workspace:FindFirstChild("AbyssalBoats")
 	if not boatFolder then
@@ -453,7 +516,8 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 		Seat = seat,
 		CargoLabel = cargoLbl,
 		LinearVel = linearVel,
-		AngularVel = angularVel,
+		AlignOri = alignOri,
+		Yaw = initYaw,
 		WakeEmitter = wake,
 		Def = def,
 	}
@@ -659,12 +723,13 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 end
 
 function BoatService.Init(): ()
+	setupBoatCollisionGroups()
 	Remotes.Get("BoatAction").OnServerEvent:Connect(onBoatAction)
 	Players.PlayerRemoving:Connect(despawnBoat)
 end
 
 function BoatService.Start(): ()
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(function(dt: number)
 		for player, boat in pairs(activeBoats) do
 			if not boat.Model.Parent or not boat.Hull.Parent then
 				activeBoats[player] = nil
@@ -678,35 +743,42 @@ function BoatService.Start(): ()
 				local speedMult = if hasFastBoatPass(player) then 1.40 else 1.0
 				local targetSpeed = boat.Def.MaxSpeed * speedMult * throttle
 
-				-- Verifica se o barco está tentando cruzar um bioma ainda bloqueado
-				local look = boat.Hull.CFrame.LookVector
-				local flatLook = Vector3.new(look.X, 0, look.Z)
-				local dir = if flatLook.Magnitude > 0.01
-					then flatLook.Unit
-					else Vector3.new(0, 0, -1)
-				local nextPos = boat.Hull.Position + dir * (targetSpeed * 0.25)
+				-- Gira suavemente apenas no eixo Y (Yaw) mantendo Pitch=0 e Roll=0!
+				boat.Yaw -= steer * boat.Def.TurnSpeed * dt
+				boat.AlignOri.CFrame = CFrame.Angles(0, boat.Yaw, 0)
+
+				local dir = (CFrame.Angles(0, boat.Yaw, 0)).LookVector
+				local flatDir = Vector3.new(dir.X, 0, dir.Z)
+				if flatDir.Magnitude > 0.01 then
+					flatDir = flatDir.Unit
+				else
+					flatDir = Vector3.new(0, 0, -1)
+				end
+
+				-- Barreira lógica por jogador no servidor: bloqueia bioma trancado e libera bioma desbloqueado!
+				local probeDist = math.max(14, math.abs(targetSpeed) * 0.35)
+				local probeDir = if targetSpeed >= 0 then flatDir else -flatDir
+				local nextPos = boat.Hull.Position + probeDir * probeDist
 				local nextZone = ZonesConfig.GetZoneAtPosition(nextPos)
 				local data = DataService.GetData(player)
-				if data and not data.Progression.UnlockedZones[nextZone.Id] and targetSpeed > 0 then
+				if
+					data
+					and not data.Progression.UnlockedZones[nextZone.Id]
+					and math.abs(targetSpeed) > 0.1
+				then
 					targetSpeed = 0
 				end
 
-				local velVec = dir * targetSpeed
+				local velVec = flatDir * targetSpeed
 				boat.LinearVel.PlaneVelocity = Vector2.new(velVec.X, velVec.Z)
-
-				-- Mantém o barco sempre nivelado (zera Pitch/Roll) e aplica Yaw pelo SteerFloat
-				local rx, _, rz = boat.Hull.CFrame:ToOrientation()
-				boat.AngularVel.AngularVelocity =
-					Vector3.new(-rx * 4, -steer * boat.Def.TurnSpeed, -rz * 4)
 
 				if boat.WakeEmitter then
 					boat.WakeEmitter.Rate = if math.abs(targetSpeed) > 5 then 28 else 0
 				end
 			else
-				-- Freio suave na água quando ninguém está no leme (estável para pescar em pé no deque!)
+				-- Freio suave e estável na água quando ninguém está no leme
 				boat.LinearVel.PlaneVelocity = Vector2.zero
-				local rx, _, rz = boat.Hull.CFrame:ToOrientation()
-				boat.AngularVel.AngularVelocity = Vector3.new(-rx * 4, 0, -rz * 4)
+				boat.AlignOri.CFrame = CFrame.Angles(0, boat.Yaw, 0)
 				if boat.WakeEmitter then
 					boat.WakeEmitter.Rate = 0
 				end

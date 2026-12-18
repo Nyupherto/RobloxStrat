@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local DeviceController = require(script.Controllers.DeviceController)
+local AudioController = require(script.Controllers.AudioController)
 local StateController = require(script.Controllers.StateController)
 local FeedbackController = require(script.Controllers.FeedbackController)
 local AnnouncementController = require(script.Controllers.AnnouncementController)
@@ -22,6 +23,7 @@ type ControllerModule = {
 
 local CONTROLLERS: { ControllerModule } = {
 	DeviceController,
+	AudioController,
 	StateController,
 	FeedbackController,
 	AnnouncementController,

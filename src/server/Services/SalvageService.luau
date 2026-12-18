@@ -589,7 +589,28 @@ local function handleCast(player: Player): ()
 	local luck, barSize, weightMult, maxKg, rodId = computeLuckProfile(player, hotspotMult)
 	local weatherDef = WeatherService.GetCurrentDef()
 
+	local inEvent = hotspotMult > 1.0
 	local pickedRelic = WeightedRandom.Pick(pool, function(def: RelicsConfig.RelicDef)
+		if def.EventOnly and not inEvent then
+			return 0
+		end
+		if inEvent then
+			local eventBoost = if def.EventOnly then 2.2 else 1.0
+			if def.Rarity == "Common" then
+				return def.Weight * 0.15
+			elseif def.Rarity == "Uncommon" then
+				return def.Weight * 0.55
+			elseif def.Rarity == "Rare" then
+				return def.Weight * 3.5 * (1 + (luck - 1) * 0.65) * eventBoost
+			elseif def.Rarity == "Epic" then
+				return def.Weight * 5.0 * luck * eventBoost
+			elseif def.Rarity == "Legendary" then
+				return def.Weight * 7.5 * luck * eventBoost
+			else
+				return def.Weight * 10.0 * luck * eventBoost
+			end
+		end
+
 		if def.Rarity == "Common" then
 			return def.Weight
 		elseif def.Rarity == "Uncommon" then

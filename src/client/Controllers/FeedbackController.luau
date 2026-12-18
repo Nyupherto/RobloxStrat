@@ -3,25 +3,16 @@
 local HapticService = game:GetService("HapticService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
+local AudioController = require(script.Parent.AudioController)
 
 type FeedbackKind = Types.FeedbackKind
 type FeedbackEventPayload = Types.FeedbackEventPayload
 
 local FeedbackController = {}
-
-local SOUND_IDS: { [FeedbackKind]: string } = {
-	Cast = "",
-	CatchCommon = "",
-	CatchRare = "",
-	CatchMythic = "",
-	Purchase = "",
-	Error = "",
-}
 
 local overlayStroke: UIStroke? = nil
 local overlayFrame: Frame? = nil
@@ -120,20 +111,8 @@ local function playErrorFlash(): ()
 end
 
 function FeedbackController.PlaySound(kind: FeedbackKind, pitch: number?): ()
-	local assetId = SOUND_IDS[kind]
-	if not assetId or assetId == "" then
-		return
-	end
-
-	local sound = Instance.new("Sound")
-	sound.SoundId = assetId
-	sound.PlaybackSpeed = pitch or 1
-	sound.Volume = 0.65
-	sound.Parent = SoundService
-	sound:Play()
-	sound.Ended:Once(function()
-		sound:Destroy()
-	end)
+	local mapKey = if kind == "Cast" then "CastWhoosh" else kind
+	AudioController.PlaySFX(mapKey, pitch)
 end
 
 function FeedbackController.PlayCue(kind: FeedbackKind, intensity: number?): ()

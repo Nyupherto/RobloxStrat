@@ -10,6 +10,7 @@ local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 local DeviceController = require(script.Parent.DeviceController)
+local AudioController = require(script.Parent.AudioController)
 local StateController = require(script.Parent.StateController)
 local FeedbackController = require(script.Parent.FeedbackController)
 
@@ -574,7 +575,8 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 		flyLine.Parent = flyBobber
 	end
 
-	-- Fase 1: Voo parabólico (0.55s)
+	-- Fase 1: Voo parabólico (0.55s) com assobio da sonda no ar
+	AudioController.PlaySFX("CastWhoosh")
 	local flightDuration = 0.55
 	local arcHeight = math.clamp((bobberPos - startPos).Magnitude * 0.34, 5.5, 11.5)
 	local tElapsed = 0
@@ -587,9 +589,9 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 		flyBobber.Position = Vector3.new(p.X, p.Y + arcY, p.Z)
 	end
 
-	-- Fase 2: Impacto na água + SPLASH + Ondas concêntricas!
+	-- Fase 2: Impacto na água + SPLASH visual e sonoro real!
 	spawnWaterSplashVFX(bobberPos, accentColor)
-	FeedbackController.PlaySound("Cast", 0.9)
+	AudioController.PlaySFX("WaterSplash")
 
 	-- Fase 3: Boia flutuando nas ondas (0.45s) e mergulho com alerta "!"
 	local bobTime = 0
@@ -600,8 +602,9 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 			Vector3.new(bobberPos.X, bobberPos.Y + math.sin(bobTime * 14) * 0.22, bobberPos.Z)
 	end
 
-	-- Alerta visual "!" de fisgada sobre a boia
+	-- Alerta visual "!" + som de fisgada sobre a boia
 	if flyBobber.Parent then
+		AudioController.PlaySFX("BiteAlert")
 		flyBobber.Position = bobberPos - Vector3.new(0, 0.9, 0)
 		local biteGui = Instance.new("BillboardGui")
 		biteGui.Size = UDim2.fromOffset(42, 42)
@@ -816,6 +819,8 @@ function SalvageController.Start(): ()
 				colorHex
 			)
 			FeedbackController.PlaySound("Cast", 1.1)
+		elseif result.Status == "Success" and type(result.Message) == "string" then
+			showToast(result.Message, "#34D399")
 		elseif result.Status == "Info" and type(result.Message) == "string" then
 			showToast(result.Message, "#38BDF8")
 		elseif result.Status == "Error" and type(result.Message) == "string" then

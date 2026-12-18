@@ -2,6 +2,7 @@
 
 local Lighting = game:GetService("Lighting")
 local MaterialService = game:GetService("MaterialService")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
@@ -978,6 +979,10 @@ local function buildCanyonGate(
 		Parent = gatesFolder,
 	})
 	gateBarrier:SetAttribute("ZoneId", zone.Id)
+	pcall(function()
+		PhysicsService:RegisterCollisionGroup("BiomeGate")
+	end)
+	gateBarrier.CollisionGroup = "BiomeGate"
 
 	local reqLabel = if zone.RequiredSecrets > 0
 		then `🔒 {zone.Name}\nExige {zone.RequiredSecrets}/15 Segredos de Exploração`
@@ -985,16 +990,22 @@ local function buildCanyonGate(
 
 	addWorldSign(gateBarrier, reqLabel, accent, Vector2.new(22, 5.2), 4, 120)
 
+	-- Prompt posicionado na altura da água (Y = 4) com alcance de 42 studs p/ desbloquear direto do Barco!
+	local promptAtt = Instance.new("Attachment")
+	promptAtt.Name = "GatePromptAnchor"
+	promptAtt.Position = Vector3.new(0, -12, 0)
+	promptAtt.Parent = gateBarrier
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GateUnlockPrompt"
 	prompt.ObjectText = zone.Name
 	prompt.ActionText = if zone.RequiredSecrets > 0
 		then `Abrir Selo ({zone.RequiredSecrets} Segredos)`
 		else `Desbloquear ({zone.UnlockCost} Moedas)`
-	prompt.MaxActivationDistance = 18
-	prompt.HoldDuration = 0.25
+	prompt.MaxActivationDistance = 42
+	prompt.HoldDuration = 0.2
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = gateBarrier
+	prompt.Parent = promptAtt
 end
 
 -- =============================================================================

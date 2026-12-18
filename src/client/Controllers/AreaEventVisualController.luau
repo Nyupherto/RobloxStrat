@@ -11,6 +11,7 @@ type AreaEventState = Types.AreaEventState
 type HotspotVisual = {
 	Model: Model,
 	Ring: BasePart,
+	TreasureGlints: { BasePart },
 	BasePos: Vector3,
 	State: AreaEventState,
 	TimerLabel: TextLabel,
@@ -92,10 +93,28 @@ local function createHotspotVisual(ev: AreaEventState): HotspotVisual
 	corner.CornerRadius = UDim.new(0.25, 0)
 	corner.Parent = lbl
 
+	-- 4 pontos cintilantes de tesouros raros orbitando na superfície da água dentro do evento
+	local glints: { BasePart } = {}
+	for g = 1, 4 do
+		local orb = Instance.new("Part")
+		orb.Name = `TreasureGlint_{g}`
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(1.8, 1.8, 1.8)
+		orb.Color = if g % 2 == 0 then Color3.fromRGB(250, 204, 21) else col
+		orb.Material = Enum.Material.Neon
+		orb.Transparency = 0.15
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CFrame = CFrame.new(ev.Position + Vector3.new(0, 0.5, 0))
+		orb.Parent = model
+		table.insert(glints, orb)
+	end
+
 	model.Parent = workspace
 	return {
 		Model = model,
 		Ring = ring,
+		TreasureGlints = glints,
 		BasePos = ev.Position,
 		State = ev,
 		TimerLabel = lbl,
@@ -124,6 +143,15 @@ function AreaEventVisualController.Start(): ()
 				local pulse = 1 + math.sin(now * 2.5 + idx) * 0.06
 				local d = v.State.Radius * 1.45 * pulse
 				v.Ring.Size = Vector3.new(0.4, d, d)
+				for gIdx, orb in ipairs(v.TreasureGlints) do
+					if orb.Parent then
+						local ang = now * 1.15 + gIdx * (math.pi * 0.5) + idx
+						local r = v.State.Radius * 0.45
+						local bob = math.sin(now * 3.4 + gIdx * 1.7) * 0.55
+						orb.Position = v.BasePos
+							+ Vector3.new(math.cos(ang) * r, 0.75 + bob, math.sin(ang) * r)
+					end
+				end
 			end
 		end
 	end)
@@ -135,9 +163,8 @@ function AreaEventVisualController.Start(): ()
 			for _, v in ipairs(activeVisuals) do
 				local rem = math.max(0, v.State.EndsAt - now)
 				v.TimerLabel.Text = string.format(
-					"⚡ %s\n%.1fx Sorte · %02d:%02d",
+					"⚡ %s\n🌟 Itens Raros · %02d:%02d",
 					v.State.Name,
-					v.State.LuckMultiplier,
 					math.floor(rem / 60),
 					rem % 60
 				)
