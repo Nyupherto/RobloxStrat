@@ -358,7 +358,7 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 				moved += 1
 			end
 			if moved > 0 then
-				DataService.PushSnapshot(player)
+				DataService.SyncSection(player, "Inventory")
 				updateBoatCargoLabel(player)
 				Remotes.Get("SalvageResult"):FireClient(player, {
 					Status = "Info",
@@ -382,7 +382,7 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 			end
 			if moved > 0 then
 				DataService.SetTutorialStep(player, 5)
-				DataService.PushSnapshot(player)
+				DataService.SyncSection(player, "Inventory")
 				updateBoatCargoLabel(player)
 				Remotes.Get("SalvageResult"):FireClient(player, {
 					Status = "Info",
@@ -533,10 +533,10 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 		end
 		if data.Inventory.Boats[def.Id] then
 			data.Inventory.EquippedBoat = def.Id
-			DataService.PushSnapshot(player)
+			DataService.SyncSection(player, "Inventory")
 			return
 		end
-		if not DataService.TrySpendCurrency(player, "Coins", def.PriceCoins) then
+		if not DataService.SpendCurrency(player, "Coins", def.PriceCoins, "BuyBoat", def.Id) then
 			Remotes.Get("SalvageResult"):FireClient(player, {
 				Status = "Error",
 				Message = `Moedas insuficientes para {def.Name} ({def.PriceCoins}💰).`,
@@ -546,7 +546,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 		data.Inventory.Boats[def.Id] = true
 		data.Inventory.EquippedBoat = def.Id
 		DataService.SetTutorialStep(player, 4)
-		DataService.PushSnapshot(player)
+		DataService.SyncSection(player, "Inventory")
 		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 1 })
 		Remotes.Get("SalvageResult"):FireClient(player, {
 			Status = "Info",
@@ -555,7 +555,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 	elseif action == "Equip" and type(payload) == "string" then
 		if data.Inventory.Boats[payload] then
 			data.Inventory.EquippedBoat = payload
-			DataService.PushSnapshot(player)
+			DataService.SyncSection(player, "Inventory")
 			if activeBoats[player] then
 				despawnBoat(player)
 				spawnBoatForPlayer(player)
@@ -602,7 +602,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 		end
 		if moved > 0 then
 			DataService.SetTutorialStep(player, 5)
-			DataService.PushSnapshot(player)
+			DataService.SyncSection(player, "Inventory")
 			updateBoatCargoLabel(player)
 			Remotes.Get("SalvageResult"):FireClient(player, {
 				Status = "Info",
@@ -643,7 +643,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 			end
 		end
 		if moved > 0 then
-			DataService.PushSnapshot(player)
+			DataService.SyncSection(player, "Inventory")
 			updateBoatCargoLabel(player)
 			Remotes.Get("SalvageResult"):FireClient(player, {
 				Status = "Info",
