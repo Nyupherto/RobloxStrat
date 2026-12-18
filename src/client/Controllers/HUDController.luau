@@ -22,6 +22,8 @@ local StateController = require(script.Parent.StateController)
 local HUDController = {}
 
 local coinsLabel: TextLabel? = nil
+local topCoinsCard: Frame? = nil
+local lastDisplayedCoins: number? = nil
 local levelLabel: TextLabel? = nil
 local galleryIncomeBtn: TextButton? = nil
 local modalFrame: Frame? = nil
@@ -912,13 +914,60 @@ local function toggleModal(name: string): ()
 	end
 end
 
+local function spawnCoinDeltaFloat(delta: number): ()
+	if not topCoinsCard or delta == 0 then
+		return
+	end
+	local isGain = delta > 0
+	local tag = Instance.new("TextLabel")
+	tag.Size = UDim2.fromOffset(130, 24)
+	tag.Position = UDim2.new(0, 14, 1, 2)
+	tag.BackgroundTransparency = 1
+	tag.TextXAlignment = Enum.TextXAlignment.Left
+	tag.Font = Enum.Font.GothamBold
+	tag.TextSize = 14
+	tag.TextColor3 = if isGain then Color3.fromRGB(74, 222, 128) else Color3.fromRGB(125, 211, 252)
+	tag.TextStrokeTransparency = 0.4
+	tag.Text = if isGain
+		then `+{RelicValueCalc.FormatNumber(delta)}💰`
+		else `-{RelicValueCalc.FormatNumber(math.abs(delta))}💰`
+	tag.Parent = topCoinsCard
+
+	local tw = TweenService:Create(
+		tag,
+		TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0, 14, 1, -26), TextTransparency = 1, TextStrokeTransparency = 1 }
+	)
+	tw:Play()
+	tw.Completed:Connect(function()
+		if tag.Parent then
+			tag:Destroy()
+		end
+	end)
+
+	-- Pop suave e alegre no painel de moedas quando ganha dinheiro (sem tremer!)
+	if isGain then
+		topCoinsCard.Size = UDim2.fromOffset(224, 44)
+		TweenService:Create(
+			topCoinsCard,
+			TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Size = UDim2.fromOffset(216, 40) }
+		):Play()
+	end
+end
+
 local function refreshTopHud(): ()
 	local profile = StateController.GetProfile()
 	if not profile then
 		return
 	end
 	if coinsLabel then
-		coinsLabel.Text = `💰  {RelicValueCalc.FormatNumber(profile.Currency.Coins)}`
+		local newCoins = profile.Currency.Coins
+		if lastDisplayedCoins ~= nil and newCoins ~= lastDisplayedCoins then
+			spawnCoinDeltaFloat(newCoins - lastDisplayedCoins)
+		end
+		lastDisplayedCoins = newCoins
+		coinsLabel.Text = `💰  {RelicValueCalc.FormatNumber(newCoins)}`
 	end
 	if levelLabel then
 		levelLabel.Text = `Nv. {profile.Progression.Level}`
@@ -949,6 +998,7 @@ local function buildHud(): ()
 	topCard.BackgroundTransparency = 0.14
 	topCard.Parent = screenGui
 	styleGlass(topCard, 12, Color3.fromRGB(250, 204, 21), 0.45)
+	topCoinsCard = topCard
 
 	local coins = Instance.new("TextLabel")
 	coins.Size = UDim2.new(0.68, -10, 1, 0)

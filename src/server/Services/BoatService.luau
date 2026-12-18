@@ -513,7 +513,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 	if type(action) ~= "string" then
 		return
 	end
-	if not RateLimiter.Check(player, "BoatAction", 12, 10) then
+	if not RateLimiter.Check(player, "BoatAction", 0.35) then
 		return
 	end
 
