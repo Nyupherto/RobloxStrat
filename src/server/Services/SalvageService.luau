@@ -1,5 +1,6 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,6 +41,67 @@ local SalvageService = {}
 local activeSessions: { [Player]: PendingSession } = {}
 local rng = Random.new()
 
+local RARITY_DIFFICULTY_PROFILES: {
+	[string]: {
+		BarBonus: number,
+		TargetSpeed: number,
+		PauseTime: number,
+		GainRate: number,
+		DrainRate: number,
+		TierLabel: string,
+	},
+} =
+	{
+		Common = {
+			BarBonus = 0.14,
+			TargetSpeed = 0.14,
+			PauseTime = 1.40,
+			GainRate = 0.40,
+			DrainRate = 0.04,
+			TierLabel = "Fácil",
+		},
+		Uncommon = {
+			BarBonus = 0.08,
+			TargetSpeed = 0.20,
+			PauseTime = 1.10,
+			GainRate = 0.36,
+			DrainRate = 0.07,
+			TierLabel = "Normal",
+		},
+		Rare = {
+			BarBonus = 0.03,
+			TargetSpeed = 0.28,
+			PauseTime = 0.85,
+			GainRate = 0.33,
+			DrainRate = 0.10,
+			TierLabel = "Médio",
+		},
+		Epic = {
+			BarBonus = 0.00,
+			TargetSpeed = 0.38,
+			PauseTime = 0.65,
+			GainRate = 0.30,
+			DrainRate = 0.13,
+			TierLabel = "Difícil",
+		},
+		Legendary = {
+			BarBonus = -0.02,
+			TargetSpeed = 0.48,
+			PauseTime = 0.48,
+			GainRate = 0.28,
+			DrainRate = 0.16,
+			TierLabel = "Intenso",
+		},
+		Mythic = {
+			BarBonus = -0.04,
+			TargetSpeed = 0.58,
+			PauseTime = 0.35,
+			GainRate = 0.26,
+			DrainRate = 0.19,
+			TierLabel = "Mítico",
+		},
+	}
+
 local passChecker: ((player: Player, passKey: string) -> boolean)? = nil
 local serverLuckGetter: (() -> number)? = nil
 local friendBoostGetter: ((player: Player) -> number)? = nil
@@ -69,20 +131,66 @@ local function isInTrade(player: Player): boolean
 	return if tradeLockChecker then tradeLockChecker(player) else false
 end
 
--- Verifica via Voxels reais do Terreno + Raycast se o ponto alvo da boia é ÁGUA aberta!
+local function isInstanceOnBoat(inst: Instance?): boolean
+	local cur = inst
+	while cur and cur ~= workspace do
+		if CollectionService:HasTag(cur, "AbyssalBoat") then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+-- Verifica via Voxels reais do Terreno + Raycast se o jogador está em SOLO FIRME ou BARCO e mirando ÁGUA aberta!
 local function validateWaterCastTarget(
 	player: Player
 ): (boolean, Vector3?, ZonesConfig.ZoneDef?, string?)
 	local data = DataService.GetData(player)
 	local character = player.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not data or not root or not root:IsA("BasePart") then
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	if not data or not root or not root:IsA("BasePart") or not humanoid then
 		return false, nil, nil, nil
+	end
+
+	-- 1. Trava rigorosa de Solo Firme ou Barco (proíbe lançar sonda nadando ou no ar!)
+	local onBoat = isInstanceOnBoat(humanoid.SeatPart)
+	if not onBoat then
+		local state = humanoid:GetState()
+		if
+			state == Enum.HumanoidStateType.Swimming
+			or state == Enum.HumanoidStateType.Freefall
+			or state == Enum.HumanoidStateType.Jumping
+		then
+			return false,
+				nil,
+				nil,
+				"⛵ Você só pode lançar a sonda em solo firme, píer ou sobre um Barco!"
+		end
+
+		local floorCheckParams = RaycastParams.new()
+		floorCheckParams.FilterDescendantsInstances = { character :: Instance }
+		floorCheckParams.FilterType = Enum.RaycastFilterType.Exclude
+		floorCheckParams.IgnoreWater = true
+		local footHit = workspace:Raycast(root.Position, Vector3.new(0, -6.5, 0), floorCheckParams)
+		if footHit and isInstanceOnBoat(footHit.Instance) then
+			onBoat = true
+		elseif
+			humanoid.FloorMaterial == Enum.Material.Air
+			or humanoid.FloorMaterial == Enum.Material.Water
+			or not footHit
+		then
+			return false,
+				nil,
+				nil,
+				"⛵ Fique em solo firme ou suba no seu Barco (botão ⛵ Barco) para pescar no mar!"
+		end
 	end
 
 	-- Jogador não pode estar alto demais (ex: topo do Farol a Y=38) tentando pescar lá de cima
 	if root.Position.Y > 18 then
-		return false, nil, nil, "🌊 Desça até a margem ou píer para alcançar a água!"
+		return false, nil, nil, "🌊 Desça até a margem, píer ou barco para alcançar a água!"
 	end
 
 	local playerZone = ZonesConfig.GetZoneAtPosition(root.Position)
@@ -213,7 +321,7 @@ local function spawnPhysicalCastRig(player: Player, rodId: string, bobberPos: Ve
 		table.insert(spawnedInstances, fallbackAtt)
 	end
 
-	-- Boia flutuante + anel de ondulação na água
+	-- Boia flutuante aparece suavemente após o voo parabólico (0.55s) para não duplicar durante o arremesso!
 	local bobber = Instance.new("Part")
 	bobber.Name = `Bobber_{player.UserId}`
 	bobber.Shape = Enum.PartType.Ball
@@ -221,6 +329,7 @@ local function spawnPhysicalCastRig(player: Player, rodId: string, bobberPos: Ve
 	bobber.CFrame = CFrame.new(bobberPos)
 	bobber.Color = accent
 	bobber.Material = Enum.Material.Neon
+	bobber.Transparency = 1
 	bobber.Anchored = true
 	bobber.CanCollide = false
 	bobber.Parent = workspace
@@ -234,7 +343,7 @@ local function spawnPhysicalCastRig(player: Player, rodId: string, bobberPos: Ve
 		* CFrame.Angles(0, 0, math.rad(90))
 	ripple.Color = Color3.fromRGB(186, 230, 253)
 	ripple.Material = Enum.Material.Neon
-	ripple.Transparency = 0.45
+	ripple.Transparency = 1
 	ripple.Anchored = true
 	ripple.CanCollide = false
 	ripple.Parent = bobber
@@ -253,7 +362,16 @@ local function spawnPhysicalCastRig(player: Player, rodId: string, bobberPos: Ve
 	lineBeam.FaceCamera = true
 	lineBeam.LightEmission = 0.8
 	lineBeam.Color = ColorSequence.new(accent, Color3.fromRGB(224, 242, 254))
+	lineBeam.Enabled = false
 	lineBeam.Parent = bobber
+
+	task.delay(0.56, function()
+		if bobber.Parent then
+			bobber.Transparency = 0
+			ripple.Transparency = 0.45
+			lineBeam.Enabled = true
+		end
+	end)
 
 	return function()
 		for _, inst in ipairs(spawnedInstances) do
@@ -542,12 +660,20 @@ local function handleCast(player: Player): ()
 	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Cast", Intensity = 1 })
 
 	local zoneDisplay = if hotspotName then `{zone.Name} · ⚡ {hotspotName}` else zone.Name
+	local rodDef = RodsConfig.ById[rodId] or RodsConfig.ById.StarterProbe
+	local diffProfile = RARITY_DIFFICULTY_PROFILES[pickedRelic.Rarity]
+		or RARITY_DIFFICULTY_PROFILES.Common
+	local calibratedBarSize = math.clamp(barSize + diffProfile.BarBonus, 0.22, 0.74)
+
 	Remotes.Get("SalvageCast"):FireClient(player, {
 		Token = token,
 		ZoneName = zoneDisplay,
 		Difficulty = pickedRelic.Difficulty,
-		BarSize = barSize,
+		DifficultyProfile = diffProfile,
+		BarSize = calibratedBarSize,
 		MinDuration = GameConfig.MIN_SALVAGE_DURATION_SECONDS,
+		BobberPos = bobberPos,
+		RodColorHex = rodDef.ColorHex,
 		RadarRarity = if hasPass(player, "DeepRadar") then pickedRelic.Rarity else nil,
 		RadarMutation = if hasPass(player, "DeepRadar") and pickedMutation
 			then pickedMutation.Name

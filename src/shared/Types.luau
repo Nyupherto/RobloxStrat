@@ -62,6 +62,8 @@ export type PlayerProfile = {
 		Rods: { [string]: boolean },
 		RodEnchants: { [string]: string }, -- RodId -> EnchantId (Coin Sink)
 		EquippedRod: string,
+		Boats: { [string]: boolean },
+		EquippedBoat: string,
 		EquippedRelicGuid: string?, -- Hold Relic nas mãos do avatar (showcase viral)
 		MaxRelics: number,
 	},

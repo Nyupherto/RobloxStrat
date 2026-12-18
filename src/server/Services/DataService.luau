@@ -29,6 +29,10 @@ local function createDefaultProfile(): PlayerProfile
 			},
 			RodEnchants = {},
 			EquippedRod = "StarterProbe",
+			Boats = {
+				WoodSkiff = true,
+			},
+			EquippedBoat = "WoodSkiff",
 			EquippedRelicGuid = nil,
 			MaxRelics = 50,
 		},
@@ -133,6 +137,12 @@ local function onPlayerAdded(player: Player): ()
 
 		activeProfiles[player] = profile
 		profileData = profile.Data :: PlayerProfile
+		if not profileData.Inventory.Boats then
+			profileData.Inventory.Boats = { WoodSkiff = true }
+		end
+		if not profileData.Inventory.EquippedBoat then
+			profileData.Inventory.EquippedBoat = "WoodSkiff"
+		end
 	else
 		profileData = createDefaultProfile()
 		memoryFallback[player] = profileData

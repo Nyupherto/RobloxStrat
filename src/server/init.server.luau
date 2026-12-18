@@ -11,6 +11,7 @@ local AnnouncementService = require(script.Services.AnnouncementService)
 local WeatherService = require(script.Services.WeatherService)
 local AreaEventService = require(script.Services.AreaEventService)
 local ExplorationService = require(script.Services.ExplorationService)
+local BoatService = require(script.Services.BoatService)
 local MonetizationService = require(script.Services.MonetizationService)
 local RetentionService = require(script.Services.RetentionService)
 local TradeService = require(script.Services.TradeService)
@@ -32,6 +33,7 @@ local SERVICES: { ServiceModule } = {
 	WeatherService,
 	AreaEventService,
 	ExplorationService,
+	BoatService,
 	MonetizationService,
 	RetentionService,
 	TradeService,
@@ -43,6 +45,7 @@ local SERVICES: { ServiceModule } = {
 Remotes.Init()
 
 RetentionService.SetPassChecker(MonetizationService.HasPass)
+BoatService.SetPassChecker(MonetizationService.HasPass)
 SalvageService.SetHooks({
 	HasPass = MonetizationService.HasPass,
 	GetServerLuck = MonetizationService.GetServerLuckMultiplier,

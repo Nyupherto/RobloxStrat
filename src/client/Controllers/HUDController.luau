@@ -8,6 +8,7 @@ local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
 local MutationsConfig = require(ReplicatedStorage.Shared.Config.MutationsConfig)
 local RodsConfig = require(ReplicatedStorage.Shared.Config.RodsConfig)
+local BoatsConfig = require(ReplicatedStorage.Shared.Config.BoatsConfig)
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local ExplorationConfig = require(ReplicatedStorage.Shared.Config.ExplorationConfig)
 local MonetizationConfig = require(ReplicatedStorage.Shared.Config.MonetizationConfig)
@@ -268,6 +269,106 @@ local function renderModalContent(): ()
 			lbl.TextColor3 = Color3.fromRGB(148, 163, 184)
 			lbl.Text = "Sua mochila está vazia — clique em ⚓ LANÇAR SONDA!"
 			lbl.Parent = empty
+		end
+	elseif activeModal == "Boats" then
+		ensureListLayout()
+		modalTitle.Text = "⛵ Marina & Barcos Pilotáveis"
+
+		local tipCard = makeRowCard(modalScroll, 56, Color3.fromRGB(56, 189, 248))
+		local tipLbl = Instance.new("TextLabel")
+		tipLbl.Size = UDim2.new(1, -138, 1, -8)
+		tipLbl.Position = UDim2.fromOffset(12, 4)
+		tipLbl.BackgroundTransparency = 1
+		tipLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tipLbl.TextWrapped = true
+		tipLbl.Font = Enum.Font.GothamMedium
+		tipLbl.TextSize = 11
+		tipLbl.TextColor3 = Color3.fromRGB(186, 230, 253)
+		tipLbl.Text =
+			"Lance seu barco para navegar até Eventos em mar aberto! Pule no deque para pescar sobre o barco."
+		tipLbl.Parent = tipCard
+
+		makePillButton(
+			tipCard,
+			"⛵ Lançar/Guardar",
+			Color3.fromRGB(2, 132, 199),
+			UDim2.fromOffset(118, 34),
+			UDim2.new(1, -126, 0.5, -17),
+			function()
+				Remotes.Get("BoatAction"):FireServer("ToggleSpawn")
+				if modalFrame then
+					modalFrame.Visible = false
+					activeModal = nil
+				end
+			end
+		)
+
+		local ownedBoats = profile.Inventory.Boats or { WoodSkiff = true }
+		local equippedBoat = profile.Inventory.EquippedBoat or "WoodSkiff"
+
+		for _, boat in ipairs(BoatsConfig.List) do
+			local owned = ownedBoats[boat.Id] == true
+			local equipped = equippedBoat == boat.Id
+			local accent = Color3.fromHex(boat.AccentColorHex)
+			local card = makeRowCard(modalScroll, 76, accent)
+
+			local nameLbl = Instance.new("TextLabel")
+			nameLbl.Size = UDim2.new(1, -140, 0, 22)
+			nameLbl.Position = UDim2.fromOffset(12, 8)
+			nameLbl.BackgroundTransparency = 1
+			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+			nameLbl.Font = Enum.Font.GothamBold
+			nameLbl.TextSize = 14
+			nameLbl.TextColor3 = accent
+			nameLbl.Text = `⛵ {boat.Name}  ·  {boat.MaxSpeed} studs/s`
+			nameLbl.Parent = card
+
+			local descLbl = Instance.new("TextLabel")
+			descLbl.Size = UDim2.new(1, -140, 0, 36)
+			descLbl.Position = UDim2.fromOffset(12, 32)
+			descLbl.BackgroundTransparency = 1
+			descLbl.TextXAlignment = Enum.TextXAlignment.Left
+			descLbl.TextWrapped = true
+			descLbl.Font = Enum.Font.Gotham
+			descLbl.TextSize = 11
+			descLbl.TextColor3 = Color3.fromRGB(148, 163, 184)
+			descLbl.Text = boat.Description
+			descLbl.Parent = card
+
+			if equipped then
+				makePillButton(
+					card,
+					"✓ Equipado",
+					Color3.fromRGB(22, 163, 74),
+					UDim2.fromOffset(116, 34),
+					UDim2.new(1, -126, 0.5, -17),
+					function()
+						Remotes.Get("BoatAction"):FireServer("ToggleSpawn")
+					end
+				)
+			elseif owned then
+				makePillButton(
+					card,
+					"Equipar",
+					Color3.fromRGB(59, 130, 246),
+					UDim2.fromOffset(116, 34),
+					UDim2.new(1, -126, 0.5, -17),
+					function()
+						Remotes.Get("BoatAction"):FireServer("Equip", boat.Id)
+					end
+				)
+			else
+				makePillButton(
+					card,
+					`Comprar ({boat.PriceCoins}💰)`,
+					Color3.fromRGB(217, 119, 6),
+					UDim2.fromOffset(116, 34),
+					UDim2.new(1, -126, 0.5, -17),
+					function()
+						Remotes.Get("BoatAction"):FireServer("Buy", boat.Id)
+					end
+				)
+			end
 		end
 	elseif activeModal == "Gear" then
 		ensureListLayout()
@@ -816,8 +917,8 @@ local function buildHud(): ()
 
 	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)
 	local nav = Instance.new("Frame")
-	nav.Size = UDim2.fromOffset(126, 318)
-	nav.Position = UDim2.new(0, 14, 0.5, -132)
+	nav.Size = UDim2.fromOffset(126, 364)
+	nav.Position = UDim2.new(0, 14, 0.5, -156)
 	nav.BackgroundTransparency = 1
 	nav.Parent = screenGui
 
@@ -828,6 +929,7 @@ local function buildHud(): ()
 	local buttons = {
 		{ Label = "🎒  Mochila", Key = "Inventory", Accent = Color3.fromRGB(56, 189, 248) },
 		{ Label = "⚓  Sondas", Key = "Gear", Accent = Color3.fromRGB(34, 211, 238) },
+		{ Label = "⛵  Barcos", Key = "Boats", Accent = Color3.fromRGB(20, 184, 166) },
 		{ Label = "🧭  Explorar", Key = "Explore", Accent = Color3.fromRGB(244, 114, 182) },
 		{ Label = "📖  Catálogo", Key = "Catalog", Accent = Color3.fromRGB(129, 140, 248) },
 		{ Label = "💎  Loja", Key = "Shop", Accent = Color3.fromRGB(192, 132, 252) },
@@ -877,6 +979,23 @@ local function buildHud(): ()
 			end
 		end)
 	end
+
+	-- Botão rápido ergonômico "⛵ Barco" ao lado esquerdo do botão Lançar Sonda (PC + Mobile)
+	local quickBoatBtn = Instance.new("TextButton")
+	quickBoatBtn.Name = "QuickBoatButton"
+	quickBoatBtn.Size = UDim2.fromOffset(88, 44)
+	quickBoatBtn.Position = UDim2.new(0.5, -206, 1, -71)
+	quickBoatBtn.BackgroundColor3 = SURFACE_DARK
+	quickBoatBtn.BackgroundTransparency = 0.14
+	quickBoatBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
+	quickBoatBtn.Font = Enum.Font.GothamBold
+	quickBoatBtn.TextSize = 13
+	quickBoatBtn.Text = "⛵ Barco"
+	quickBoatBtn.Parent = screenGui
+	styleGlass(quickBoatBtn, 22, Color3.fromRGB(20, 184, 166), 0.3)
+	quickBoatBtn.Activated:Connect(function()
+		Remotes.Get("BoatAction"):FireServer("ToggleSpawn")
+	end)
 
 	-- Modal Dark-Ocean Glass central (mais espaçoso p/ cards 3D)
 	local modal = Instance.new("Frame")

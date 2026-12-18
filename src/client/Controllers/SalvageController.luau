@@ -31,14 +31,19 @@ local ftueBeam: Beam? = nil
 local ftueTargetPart: Part? = nil
 
 local activeToken: string? = nil
+local isCastingAnim = false
 local isHoldingInput = false
 local barPos = 0.5
 local barVelocity = 0
-local barSize = 0.30
+local barSize = 0.36
 local targetPos = 0.5
 local targetGoal = 0.5
-local targetDifficulty = 0.35
-local progress = 0.25
+local targetSpeed = 0.16
+local targetPauseTime = 1.2
+local targetPauseRemaining = 0.6
+local progressGainRate = 0.36
+local progressDrainRate = 0.06
+local progress = 0.32
 local elapsedMinigame = 0
 local minDuration = 2.8
 
@@ -76,11 +81,11 @@ local function updateFtueBeam(): ()
 		return
 	end
 
-	local targetPosition = Vector3.new(0, 3.2, -50)
+	local targetPosition = Vector3.new(0, 5.4, -50)
 	if step == 3 then
-		targetPosition = Vector3.new(-25, 5.5, 10)
+		targetPosition = Vector3.new(-25, 7.6, 10)
 	elseif step == 4 then
-		targetPosition = Vector3.new(62, 3.5, 34)
+		targetPosition = Vector3.new(62, 5.6, 34)
 	end
 
 	if not ftueTargetPart then
@@ -103,8 +108,11 @@ local function updateFtueBeam(): ()
 	if not rootAtt then
 		local created = Instance.new("Attachment")
 		created.Name = "FTUERootAtt"
+		created.Position = Vector3.new(0, 2.2, 0)
 		created.Parent = root
 		rootAtt = created
+	elseif rootAtt:IsA("Attachment") then
+		rootAtt.Position = Vector3.new(0, 2.2, 0)
 	end
 
 	if not ftueBeam then
@@ -198,7 +206,7 @@ local function buildMobileFriendlyUI(): ()
 	end)
 
 	castBtn.Activated:Connect(function()
-		if activeToken then
+		if activeToken or isCastingAnim then
 			return
 		end
 		Remotes.Get("SalvageCast"):FireServer()
@@ -312,9 +320,229 @@ local function buildMobileFriendlyUI(): ()
 	progressFill = fill
 end
 
+local function spawnWaterSplashVFX(impactPos: Vector3, accentColor: Color3): ()
+	local splashAnchor = Instance.new("Part")
+	splashAnchor.Name = "CastSplashVFX"
+	splashAnchor.Size = Vector3.new(1, 1, 1)
+	splashAnchor.Position = Vector3.new(impactPos.X, 0.15, impactPos.Z)
+	splashAnchor.Anchored = true
+	splashAnchor.CanCollide = false
+	splashAnchor.Transparency = 1
+	splashAnchor.Parent = workspace
+
+	-- Gotículas reais de água subindo em arco com gravidade
+	local droplets = Instance.new("ParticleEmitter")
+	droplets.Color = ColorSequence.new(Color3.fromRGB(240, 249, 255), Color3.fromRGB(125, 211, 252))
+	droplets.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.6, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	droplets.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	droplets.Lifetime = NumberRange.new(0.45, 0.78)
+	droplets.Speed = NumberRange.new(11, 20)
+	droplets.SpreadAngle = Vector2.new(38, 38)
+	droplets.EmissionDirection = Enum.NormalId.Top
+	droplets.Acceleration = Vector3.new(0, -42, 0)
+	droplets.Rate = 0
+	droplets.Parent = splashAnchor
+	droplets:Emit(28)
+
+	-- 2 anéis concêntricos de espuma se expandindo na superfície da água
+	for ringIdx = 1, 2 do
+		task.delay((ringIdx - 1) * 0.14, function()
+			local ring = Instance.new("Part")
+			ring.Name = "SplashRing"
+			ring.Shape = Enum.PartType.Cylinder
+			ring.Size = Vector3.new(0.12, 1.4, 1.4)
+			ring.CFrame = CFrame.new(impactPos.X, 0.08, impactPos.Z)
+				* CFrame.Angles(0, 0, math.rad(90))
+			ring.Color = if ringIdx == 1 then Color3.fromRGB(224, 242, 254) else accentColor
+			ring.Material = Enum.Material.Neon
+			ring.Transparency = 0.25
+			ring.Anchored = true
+			ring.CanCollide = false
+			ring.Parent = workspace
+
+			local targetDiam = if ringIdx == 1 then 8.5 else 11.5
+			local dur = if ringIdx == 1 then 0.55 else 0.75
+			local tw = TweenService:Create(
+				ring,
+				TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Size = Vector3.new(0.06, targetDiam, targetDiam),
+					Transparency = 1,
+				}
+			)
+			tw:Play()
+			tw.Completed:Connect(function()
+				if ring.Parent then
+					ring:Destroy()
+				end
+			end)
+		end)
+	end
+
+	task.delay(1.1, function()
+		if splashAnchor.Parent then
+			splashAnchor:Destroy()
+		end
+	end)
+end
+
+local function playParabolicCastAndOpenMinigame(payload: any): ()
+	isCastingAnim = true
+	if castButton then
+		castButton.Visible = false
+	end
+
+	local bobberPos: Vector3 = if typeof(payload.BobberPos) == "Vector3"
+		then payload.BobberPos
+		else Vector3.new(0, 0.2, -30)
+	local accentColor = if type(payload.RodColorHex) == "string"
+		then Color3.fromHex(payload.RodColorHex)
+		else Color3.fromRGB(56, 189, 248)
+
+	local character = localPlayer.Character
+	local hand = if character
+		then (
+			character:FindFirstChild("RightHand")
+			or character:FindFirstChild("Right Arm")
+			or character:FindFirstChild("HumanoidRootPart")
+		)
+		else nil
+	local startPos = if hand and hand:IsA("BasePart")
+		then hand.Position + Vector3.new(0, 1.4, 0)
+		else bobberPos + Vector3.new(0, 6, 12)
+
+	-- Boia temporária de voo parabólico + linha curva durante o lançamento (0.55s)
+	local flyBobber = Instance.new("Part")
+	flyBobber.Name = "LocalCastBobber"
+	flyBobber.Shape = Enum.PartType.Ball
+	flyBobber.Size = Vector3.new(0.95, 0.95, 0.95)
+	flyBobber.Position = startPos
+	flyBobber.Color = accentColor
+	flyBobber.Material = Enum.Material.Neon
+	flyBobber.Anchored = true
+	flyBobber.CanCollide = false
+	flyBobber.Parent = workspace
+
+	local flyAtt = Instance.new("Attachment")
+	flyAtt.Parent = flyBobber
+
+	local startAtt: Attachment? = nil
+	if hand and hand:IsA("BasePart") then
+		local a = Instance.new("Attachment")
+		a.Position = Vector3.new(0, 0.8, -1.2)
+		a.Parent = hand
+		startAtt = a
+
+		local flyLine = Instance.new("Beam")
+		flyLine.Attachment0 = a
+		flyLine.Attachment1 = flyAtt
+		flyLine.Width0 = 0.12
+		flyLine.Width1 = 0.08
+		flyLine.CurveSize0 = -1.8
+		flyLine.Segments = 12
+		flyLine.FaceCamera = true
+		flyLine.LightEmission = 0.85
+		flyLine.Color = ColorSequence.new(accentColor, Color3.fromRGB(224, 242, 254))
+		flyLine.Parent = flyBobber
+	end
+
+	-- Fase 1: Voo parabólico (0.55s)
+	local flightDuration = 0.55
+	local arcHeight = math.clamp((bobberPos - startPos).Magnitude * 0.34, 5.5, 11.5)
+	local tElapsed = 0
+	while tElapsed < flightDuration and flyBobber.Parent do
+		local dt = RunService.RenderStepped:Wait()
+		tElapsed += dt
+		local alpha = math.clamp(tElapsed / flightDuration, 0, 1)
+		local p = startPos:Lerp(bobberPos, alpha)
+		local arcY = 4 * arcHeight * alpha * (1 - alpha)
+		flyBobber.Position = Vector3.new(p.X, p.Y + arcY, p.Z)
+	end
+
+	-- Fase 2: Impacto na água + SPLASH + Ondas concêntricas!
+	spawnWaterSplashVFX(bobberPos, accentColor)
+	FeedbackController.PlaySound("Cast", 0.9)
+
+	-- Fase 3: Boia flutuando nas ondas (0.45s) e mergulho com alerta "!"
+	local bobTime = 0
+	while bobTime < 0.45 and flyBobber.Parent do
+		local dt = RunService.RenderStepped:Wait()
+		bobTime += dt
+		flyBobber.Position =
+			Vector3.new(bobberPos.X, bobberPos.Y + math.sin(bobTime * 14) * 0.22, bobberPos.Z)
+	end
+
+	-- Alerta visual "!" de fisgada sobre a boia
+	if flyBobber.Parent then
+		flyBobber.Position = bobberPos - Vector3.new(0, 0.9, 0)
+		local biteGui = Instance.new("BillboardGui")
+		biteGui.Size = UDim2.fromOffset(42, 42)
+		biteGui.StudsOffset = Vector3.new(0, 2.4, 0)
+		biteGui.AlwaysOnTop = true
+		biteGui.Parent = flyBobber
+		local excl = Instance.new("TextLabel")
+		excl.Size = UDim2.fromScale(1, 1)
+		excl.BackgroundTransparency = 1
+		excl.Font = Enum.Font.GothamBold
+		excl.TextScaled = true
+		excl.TextColor3 = Color3.fromRGB(250, 204, 21)
+		excl.TextStrokeTransparency = 0.2
+		excl.Text = "!"
+		excl.Parent = biteGui
+		task.wait(0.22)
+		flyBobber:Destroy()
+	end
+	if startAtt and startAtt.Parent then
+		startAtt:Destroy()
+	end
+
+	-- Fase 4: Abre o Minigame calibrado por raridade!
+	local prof = if type(payload.DifficultyProfile) == "table"
+		then payload.DifficultyProfile
+		else nil
+	activeToken = payload.Token
+	barSize = payload.BarSize or 0.38
+	minDuration = payload.MinDuration or 2.8
+	targetSpeed = if prof and type(prof.TargetSpeed) == "number" then prof.TargetSpeed else 0.18
+	targetPauseTime = if prof and type(prof.PauseTime) == "number" then prof.PauseTime else 1.1
+	progressGainRate = if prof and type(prof.GainRate) == "number" then prof.GainRate else 0.36
+	progressDrainRate = if prof and type(prof.DrainRate) == "number" then prof.DrainRate else 0.06
+	barPos = 0.5
+	barVelocity = 0
+	targetPos = 0.5
+	targetGoal = 0.62
+	targetPauseRemaining = 0.45
+	progress = 0.34
+	elapsedMinigame = 0
+	isCastingAnim = false
+
+	if statusLabel then
+		local tierTag = if prof and type(prof.TierLabel) == "string"
+			then ` · [{prof.TierLabel}]`
+			else ""
+		local radarText = if payload.RadarRarity
+			then ` [RADAR: {payload.RadarRarity}{if payload.RadarMutation
+				then ` · {payload.RadarMutation}`
+				else ""}]`
+			else ""
+		statusLabel.Text = `SEGURE P/ PUXAR ({payload.ZoneName}{tierTag}){radarText}`
+	end
+	if minigameFrame then
+		minigameFrame.Visible = true
+	end
+end
+
 local function finishMinigame(succeeded: boolean): ()
 	local token = activeToken
 	activeToken = nil
+	isCastingAnim = false
 	isHoldingInput = false
 	if minigameFrame then
 		minigameFrame.Visible = false
@@ -333,31 +561,44 @@ local function onRenderStep(dt: number): ()
 	end
 
 	elapsedMinigame += dt
-	local accel = if isHoldingInput then 2.3 else -2.1
-	barVelocity = math.clamp(barVelocity + accel * dt, -1.25, 1.25)
+
+	-- Física com amortecimento natural (zero efeito "gelo escorregadio"!)
+	local accel = if isHoldingInput then 3.2 else -2.7
+	barVelocity = barVelocity * math.exp(-7.5 * dt) + accel * dt
+	barVelocity = math.clamp(barVelocity, -0.95, 0.95)
 	barPos += barVelocity * dt
 
 	local halfBar = barSize * 0.5
 	if barPos < halfBar then
 		barPos = halfBar
-		barVelocity = math.max(0, barVelocity * -0.25)
+		barVelocity = math.max(0, barVelocity * -0.15)
 	elseif barPos > (1 - halfBar) then
 		barPos = 1 - halfBar
-		barVelocity = math.min(0, barVelocity * -0.25)
+		barVelocity = math.min(0, barVelocity * -0.15)
 	end
 
-	if math.abs(targetPos - targetGoal) < 0.03 then
-		targetGoal = math.clamp(0.12 + math.random() * 0.76, 0.10, 0.90)
+	-- Alvo faz pausas calibradas por raridade antes de mudar de direção
+	if targetPauseRemaining > 0 then
+		targetPauseRemaining -= dt
+	else
+		local diff = targetGoal - targetPos
+		if math.abs(diff) <= targetSpeed * dt + 0.015 then
+			targetPos = targetGoal
+			targetPauseRemaining = targetPauseTime * (0.75 + math.random() * 0.5)
+			local minGoal = math.clamp(targetPos - 0.36, 0.12, 0.88)
+			local maxGoal = math.clamp(targetPos + 0.36, 0.12, 0.88)
+			targetGoal = minGoal + math.random() * (maxGoal - minGoal)
+		else
+			local dir = if diff > 0 then 1 else -1
+			targetPos = math.clamp(targetPos + dir * targetSpeed * dt, 0.08, 0.92)
+		end
 	end
-	local moveSpeed = 0.22 + (targetDifficulty * 0.55)
-	local dir = if targetGoal > targetPos then 1 else -1
-	targetPos = math.clamp(targetPos + dir * moveSpeed * dt, 0.06, 0.94)
 
 	local inside = math.abs(targetPos - barPos) <= halfBar
 	if inside then
-		progress = math.min(1, progress + dt * 0.30)
+		progress = math.min(1, progress + dt * progressGainRate)
 	else
-		progress = math.max(0, progress - dt * (0.14 + targetDifficulty * 0.12))
+		progress = math.max(0, progress - dt * progressDrainRate)
 	end
 
 	if greenZoneFrame then
@@ -376,7 +617,7 @@ local function onRenderStep(dt: number): ()
 
 	if progress >= 1 and elapsedMinigame >= minDuration then
 		finishMinigame(true)
-	elseif progress <= 0 and elapsedMinigame >= 1.2 then
+	elseif progress <= 0 and elapsedMinigame >= 1.4 then
 		finishMinigame(false)
 	end
 end
@@ -417,31 +658,7 @@ function SalvageController.Start(): ()
 		if type(payload) ~= "table" or type(payload.Token) ~= "string" then
 			return
 		end
-		activeToken = payload.Token
-		targetDifficulty = payload.Difficulty or 0.35
-		barSize = payload.BarSize or 0.30
-		minDuration = payload.MinDuration or 2.8
-		barPos = 0.5
-		barVelocity = 0
-		targetPos = 0.5
-		targetGoal = 0.65
-		progress = 0.28
-		elapsedMinigame = 0
-
-		if statusLabel then
-			local radarText = if payload.RadarRarity
-				then ` [RADAR: {payload.RadarRarity}{if payload.RadarMutation
-					then ` · {payload.RadarMutation}`
-					else ""}]`
-				else ""
-			statusLabel.Text = `SEGURE P/ PUXAR ({payload.ZoneName}){radarText}`
-		end
-		if minigameFrame then
-			minigameFrame.Visible = true
-		end
-		if castButton then
-			castButton.Visible = false
-		end
+		task.spawn(playParabolicCastAndOpenMinigame, payload)
 	end)
 
 	Remotes.Get("SalvageResult").OnClientEvent:Connect(function(result: any)
@@ -457,10 +674,14 @@ function SalvageController.Start(): ()
 				)}💰`,
 				colorHex
 			)
+			FeedbackController.PlaySound("Cast", 1.1)
+		elseif result.Status == "Info" and type(result.Message) == "string" then
+			showToast(result.Message, "#38BDF8")
+		elseif result.Status == "Error" and type(result.Message) == "string" then
+			showToast(result.Message, "#EF4444")
 		elseif type(result.Reason) == "string" then
 			showToast(result.Reason, "#EF4444")
 		end
-		FeedbackController.PlaySound("Cast", 1.1)
 	end)
 
 	StateController.OnChanged(function()

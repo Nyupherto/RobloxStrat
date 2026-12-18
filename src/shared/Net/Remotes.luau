@@ -20,6 +20,7 @@ export type RemoteName =
 	| "RetentionAction"
 	| "ExplorationAction"
 	| "AreaEventUpdate"
+	| "BoatAction"
 	| "TradeAction"
 	| "TradeUpdate"
 	| "SystemBroadcast"
@@ -41,6 +42,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"RetentionAction",
 	"ExplorationAction",
 	"AreaEventUpdate",
+	"BoatAction",
 	"TradeAction",
 	"TradeUpdate",
 	"SystemBroadcast",

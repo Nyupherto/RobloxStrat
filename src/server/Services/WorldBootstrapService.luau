@@ -41,6 +41,29 @@ local function createPart(props: {
 	return part
 end
 
+local function createWedge(props: {
+	Name: string,
+	Size: Vector3,
+	CFrame: CFrame,
+	Color: Color3,
+	Material: Enum.Material?,
+	CanCollide: boolean?,
+	Parent: Instance,
+}): WedgePart
+	local wedge = Instance.new("WedgePart")
+	wedge.Name = props.Name
+	wedge.Size = props.Size
+	wedge.CFrame = props.CFrame
+	wedge.Color = props.Color
+	wedge.Material = props.Material or Enum.Material.SmoothPlastic
+	wedge.CanCollide = if props.CanCollide ~= nil then props.CanCollide else true
+	wedge.Anchored = true
+	wedge.TopSurface = Enum.SurfaceType.Smooth
+	wedge.BottomSurface = Enum.SurfaceType.Smooth
+	wedge.Parent = props.Parent
+	return wedge
+end
+
 -- Constrói passarela/ponte contínua exata entre dois pontos 3D (zero buracos!)
 local function buildWalkway(
 	parent: Instance,
@@ -403,32 +426,119 @@ local function buildPalmTree(parent: Instance, basePos: Vector3, yawDeg: number,
 	tree.Name = "PalmTree"
 	tree.Parent = parent
 
-	local currentCF = CFrame.new(basePos) * CFrame.Angles(0, math.rad(yawDeg), 0)
-	for seg = 1, 5 do
-		local h = 2.7 * scale
-		local w = (1.35 - seg * 0.14) * scale
-		currentCF = currentCF * CFrame.Angles(math.rad(6), 0, 0) * CFrame.new(0, h * 0.5, 0)
+	-- Raiz / base costeira com arbusto e pedra para nunca parecer "palito fincado"
+	createPart({
+		Name = "RootMound",
+		Size = Vector3.new(2.8 * scale, 1.4 * scale, 2.8 * scale),
+		CFrame = CFrame.new(basePos + Vector3.new(0, 0.3 * scale, 0)),
+		Color = Color3.fromRGB(92, 68, 44),
+		Material = Enum.Material.Ground,
+		Shape = Enum.PartType.Ball,
+		CanCollide = false,
+		Parent = tree,
+	})
+	for b = 1, 2 do
+		local bAng = math.rad(yawDeg + b * 145)
 		createPart({
-			Name = `Trunk_{seg}`,
-			Size = Vector3.new(w, h, w),
-			CFrame = currentCF,
-			Color = Color3.fromRGB(132, 92, 56),
-			Material = Enum.Material.Wood,
+			Name = `BaseBush_{b}`,
+			Size = Vector3.new(3.0 * scale, 1.8 * scale, 2.6 * scale),
+			CFrame = CFrame.new(
+				basePos
+					+ Vector3.new(
+						math.cos(bAng) * 1.4 * scale,
+						0.7 * scale,
+						math.sin(bAng) * 1.4 * scale
+					)
+			),
+			Color = if b == 1 then Color3.fromRGB(34, 132, 62) else Color3.fromRGB(46, 152, 74),
+			Material = Enum.Material.Grass,
+			Shape = Enum.PartType.Ball,
+			CanCollide = false,
 			Parent = tree,
 		})
-		currentCF = currentCF * CFrame.new(0, h * 0.45, 0)
 	end
 
-	for leaf = 1, 7 do
-		local leafCF = currentCF
-			* CFrame.Angles(0, math.rad(leaf * (360 / 7)), 0)
-			* CFrame.Angles(math.rad(26), 0, 0)
-			* CFrame.new(0, 0, -3.0 * scale)
+	-- Tronco curvo orgânico em 5 segmentos cônicos
+	local currentCF = CFrame.new(basePos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	for seg = 1, 5 do
+		local h = 2.8 * scale
+		local w = (1.42 - seg * 0.14) * scale
+		currentCF = currentCF
+			* CFrame.Angles(math.rad(7.5), 0, math.rad(1.5))
+			* CFrame.new(0, h * 0.5, 0)
 		createPart({
-			Name = `Frond_{leaf}`,
-			Size = Vector3.new(1.6 * scale, 0.32 * scale, 6.0 * scale),
-			CFrame = leafCF,
-			Color = Color3.fromRGB(36, 152, 74),
+			Name = `Trunk_{seg}`,
+			Size = Vector3.new(h, w, w),
+			CFrame = currentCF * CFrame.Angles(0, 0, math.rad(90)),
+			Color = if seg % 2 == 0
+				then Color3.fromRGB(118, 80, 48)
+				else Color3.fromRGB(134, 94, 58),
+			Material = Enum.Material.Wood,
+			Shape = Enum.PartType.Cylinder,
+			Parent = tree,
+		})
+		currentCF = currentCF * CFrame.new(0, h * 0.44, 0)
+	end
+
+	-- Cacho de 3 cocos sob a copa
+	for c = 1, 3 do
+		local cAng = math.rad(c * 120)
+		createPart({
+			Name = `Coconut_{c}`,
+			Size = Vector3.new(0.85 * scale, 0.95 * scale, 0.85 * scale),
+			CFrame = currentCF * CFrame.new(
+				math.cos(cAng) * 0.65 * scale,
+				-0.45 * scale,
+				math.sin(cAng) * 0.65 * scale
+			),
+			Color = Color3.fromRGB(86, 52, 26),
+			Material = Enum.Material.Wood,
+			Shape = Enum.PartType.Ball,
+			CanCollide = false,
+			Parent = tree,
+		})
+	end
+
+	-- Copa em 2 camadas: 6 folhas inferiores arqueadas (2 segmentos cada) + 5 superiores
+	for leaf = 1, 6 do
+		local baseLeafCF = currentCF * CFrame.Angles(0, math.rad(leaf * 60), 0)
+		local innerCF = baseLeafCF
+			* CFrame.Angles(math.rad(14), 0, 0)
+			* CFrame.new(0, 0, -2.2 * scale)
+		createPart({
+			Name = `FrondLowA_{leaf}`,
+			Size = Vector3.new(1.55 * scale, 0.24 * scale, 4.4 * scale),
+			CFrame = innerCF,
+			Color = Color3.fromRGB(32, 138, 66),
+			Material = Enum.Material.Grass,
+			CanCollide = false,
+			Parent = tree,
+		})
+		local tipCF = innerCF
+			* CFrame.new(0, 0, -2.0 * scale)
+			* CFrame.Angles(math.rad(-34), 0, 0)
+			* CFrame.new(0, 0, -1.8 * scale)
+		createPart({
+			Name = `FrondLowB_{leaf}`,
+			Size = Vector3.new(1.15 * scale, 0.20 * scale, 3.6 * scale),
+			CFrame = tipCF,
+			Color = Color3.fromRGB(26, 118, 56),
+			Material = Enum.Material.Grass,
+			CanCollide = false,
+			Parent = tree,
+		})
+	end
+
+	for leaf = 1, 5 do
+		local topLeafCF = currentCF
+			* CFrame.Angles(0, math.rad(leaf * 72 + 30), 0)
+			* CFrame.Angles(math.rad(34), 0, 0)
+			* CFrame.new(0, 0.2 * scale, -1.8 * scale)
+		createPart({
+			Name = `FrondTop_{leaf}`,
+			Size = Vector3.new(1.25 * scale, 0.22 * scale, 3.8 * scale),
+			CFrame = topLeafCF,
+			Color = Color3.fromRGB(52, 168, 84),
 			Material = Enum.Material.Grass,
 			CanCollide = false,
 			Parent = tree,
@@ -447,37 +557,254 @@ local function buildHarborHouse(
 	house.Name = "HarborHouse"
 	house.Parent = parent
 
+	local timberColor = Color3.fromRGB(92, 58, 34)
+	local stoneColor = Color3.fromRGB(120, 128, 138)
+	local trimColor = Color3.fromRGB(232, 224, 210)
+	local baseTopY = 1.4
+
+	-- 1. Alicerce sólido de pedra cravado fundo no morro (zero casas flutuando)
+	createPart({
+		Name = "StoneFoundation",
+		Size = Vector3.new(size.X + 1.4, 7.2, size.Z + 1.4),
+		CFrame = cframe * CFrame.new(0, baseTopY - 3.6, 0),
+		Color = stoneColor,
+		Material = Enum.Material.Cobblestone,
+		Parent = house,
+	})
+
+	-- 2. Corpo principal em reboco fosco (Concrete) + vigas aparentes de madeira
 	createPart({
 		Name = "Walls",
 		Size = size,
-		CFrame = cframe * CFrame.new(0, size.Y * 0.5, 0),
+		CFrame = cframe * CFrame.new(0, baseTopY + size.Y * 0.5, 0),
 		Color = wallColor,
-		Material = Enum.Material.Limestone,
+		Material = Enum.Material.Concrete,
 		Parent = house,
 	})
+	for _, cx in ipairs({ -size.X * 0.5, size.X * 0.5 }) do
+		for _, cz in ipairs({ -size.Z * 0.5, size.Z * 0.5 }) do
+			createPart({
+				Name = "CornerBeam",
+				Size = Vector3.new(0.85, size.Y + 0.3, 0.85),
+				CFrame = cframe * CFrame.new(cx, baseTopY + size.Y * 0.5, cz),
+				Color = timberColor,
+				Material = Enum.Material.WoodPlanks,
+				Parent = house,
+			})
+		end
+	end
 	createPart({
-		Name = "Roof",
-		Size = Vector3.new(size.X + 2.4, 2.2, size.Z + 2.4),
-		CFrame = cframe * CFrame.new(0, size.Y + 1.1, 0),
+		Name = "TopTrim",
+		Size = Vector3.new(size.X + 0.9, 0.75, size.Z + 0.9),
+		CFrame = cframe * CFrame.new(0, baseTopY + size.Y + 0.1, 0),
+		Color = timberColor,
+		Material = Enum.Material.WoodPlanks,
+		Parent = house,
+	})
+
+	-- 3. Telhado inclinado de duas águas (beiral generoso + frontões triangulares + chaminé)
+	local roofRise = math.max(5.2, size.X * 0.30)
+	local halfSpan = size.X * 0.5 + 1.8
+	local slopeLen = math.sqrt(halfSpan * halfSpan + roofRise * roofRise)
+	local slopeAngle = math.atan2(roofRise, halfSpan)
+	local eaveY = baseTopY + size.Y + 0.25
+
+	-- Frontões triangulares (frente e fundo) fechando o vão do telhado
+	for _, gz in ipairs({ -size.Z * 0.5 + 0.35, size.Z * 0.5 - 0.35 }) do
+		createWedge({
+			Name = "GableLeft",
+			Size = Vector3.new(0.7, roofRise, size.X * 0.5),
+			CFrame = cframe
+				* CFrame.new(-size.X * 0.25, eaveY + roofRise * 0.5, gz)
+				* CFrame.Angles(0, math.rad(-90), 0),
+			Color = wallColor,
+			Material = Enum.Material.Concrete,
+			Parent = house,
+		})
+		createWedge({
+			Name = "GableRight",
+			Size = Vector3.new(0.7, roofRise, size.X * 0.5),
+			CFrame = cframe
+				* CFrame.new(size.X * 0.25, eaveY + roofRise * 0.5, gz)
+				* CFrame.Angles(0, math.rad(90), 0),
+			Color = wallColor,
+			Material = Enum.Material.Concrete,
+			Parent = house,
+		})
+	end
+
+	-- Duas águas inclinadas do telhado com beiral
+	createPart({
+		Name = "RoofSlopeLeft",
+		Size = Vector3.new(slopeLen, 0.95, size.Z + 3.2),
+		CFrame = cframe
+			* CFrame.new(-halfSpan * 0.5, eaveY + roofRise * 0.5 + 0.3, 0)
+			* CFrame.Angles(0, 0, slopeAngle),
 		Color = roofColor,
 		Material = Enum.Material.Slate,
 		Parent = house,
 	})
 	createPart({
-		Name = "Door",
-		Size = Vector3.new(3.4, 6.2, 0.5),
-		CFrame = cframe * CFrame.new(0, 3.1, -size.Z * 0.5 - 0.1),
-		Color = Color3.fromRGB(104, 64, 34),
+		Name = "RoofSlopeRight",
+		Size = Vector3.new(slopeLen, 0.95, size.Z + 3.2),
+		CFrame = cframe
+			* CFrame.new(halfSpan * 0.5, eaveY + roofRise * 0.5 + 0.3, 0)
+			* CFrame.Angles(0, 0, -slopeAngle),
+		Color = roofColor,
+		Material = Enum.Material.Slate,
+		Parent = house,
+	})
+	-- Cumeeira de madeira no topo do telhado
+	createPart({
+		Name = "RoofRidge",
+		Size = Vector3.new(1.1, 1.0, size.Z + 3.4),
+		CFrame = cframe * CFrame.new(0, eaveY + roofRise + 0.45, 0),
+		Color = timberColor,
 		Material = Enum.Material.WoodPlanks,
 		Parent = house,
 	})
-	for _, wx in ipairs({ -size.X * 0.28, size.X * 0.28 }) do
+	-- Chaminé de pedra lateral
+	createPart({
+		Name = "Chimney",
+		Size = Vector3.new(2.2, roofRise + 3.2, 2.2),
+		CFrame = cframe * CFrame.new(size.X * 0.28, eaveY + roofRise * 0.6 + 1.0, size.Z * 0.18),
+		Color = stoneColor,
+		Material = Enum.Material.Cobblestone,
+		Parent = house,
+	})
+	createPart({
+		Name = "ChimneyCap",
+		Size = Vector3.new(2.7, 0.55, 2.7),
+		CFrame = cframe * CFrame.new(size.X * 0.28, eaveY + roofRise + 2.6, size.Z * 0.18),
+		Color = Color3.fromRGB(71, 85, 105),
+		Material = Enum.Material.Slate,
+		Parent = house,
+	})
+
+	-- 4. Varanda frontal + degrau de pedra + porta emoldurada + lanterna quente
+	local frontZ = -size.Z * 0.5
+	createPart({
+		Name = "PorchDeck",
+		Size = Vector3.new(6.8, 0.8, 3.6),
+		CFrame = cframe * CFrame.new(0, baseTopY + 0.15, frontZ - 1.8),
+		Color = timberColor,
+		Material = Enum.Material.WoodPlanks,
+		Parent = house,
+	})
+	createPart({
+		Name = "PorchStep",
+		Size = Vector3.new(5.2, 1.2, 1.6),
+		CFrame = cframe * CFrame.new(0, baseTopY - 0.55, frontZ - 3.9),
+		Color = stoneColor,
+		Material = Enum.Material.Cobblestone,
+		Parent = house,
+	})
+	for _, px in ipairs({ -2.9, 2.9 }) do
 		createPart({
-			Name = "Window",
-			Size = Vector3.new(2.8, 3.2, 0.5),
-			CFrame = cframe * CFrame.new(wx, size.Y * 0.58, -size.Z * 0.5 - 0.1),
-			Color = Color3.fromRGB(254, 240, 138),
-			Material = Enum.Material.Neon,
+			Name = "PorchPost",
+			Size = Vector3.new(0.55, 7.2, 0.55),
+			CFrame = cframe * CFrame.new(px, baseTopY + 3.8, frontZ - 3.2),
+			Color = timberColor,
+			Material = Enum.Material.WoodPlanks,
+			Parent = house,
+		})
+	end
+	createPart({
+		Name = "PorchAwning",
+		Size = Vector3.new(7.4, 0.45, 4.0),
+		CFrame = cframe
+			* CFrame.new(0, baseTopY + 7.45, frontZ - 1.9)
+			* CFrame.Angles(math.rad(14), 0, 0),
+		Color = roofColor,
+		Material = Enum.Material.Slate,
+		Parent = house,
+	})
+	-- Porta com batente e maçaneta de latão
+	createPart({
+		Name = "DoorFrame",
+		Size = Vector3.new(4.1, 6.7, 0.45),
+		CFrame = cframe * CFrame.new(0, baseTopY + 3.45, frontZ - 0.08),
+		Color = timberColor,
+		Material = Enum.Material.WoodPlanks,
+		Parent = house,
+	})
+	createPart({
+		Name = "Door",
+		Size = Vector3.new(3.4, 6.2, 0.55),
+		CFrame = cframe * CFrame.new(0, baseTopY + 3.2, frontZ - 0.14),
+		Color = Color3.fromRGB(118, 72, 38),
+		Material = Enum.Material.WoodPlanks,
+		Parent = house,
+	})
+	createPart({
+		Name = "DoorHandle",
+		Size = Vector3.new(0.28, 0.28, 0.35),
+		CFrame = cframe * CFrame.new(1.15, baseTopY + 3.1, frontZ - 0.45),
+		Color = Color3.fromRGB(234, 179, 8),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Ball,
+		CanCollide = false,
+		Parent = house,
+	})
+	-- Lanterna quente pendurada na varanda
+	local lantern = createPart({
+		Name = "PorchLantern",
+		Size = Vector3.new(0.65, 0.9, 0.65),
+		CFrame = cframe * CFrame.new(2.2, baseTopY + 6.4, frontZ - 2.6),
+		Color = Color3.fromRGB(255, 214, 138),
+		Material = Enum.Material.Glass,
+		CanCollide = false,
+		Parent = house,
+	})
+	local pLight = Instance.new("PointLight")
+	pLight.Color = Color3.fromRGB(255, 210, 140)
+	pLight.Range = 14
+	pLight.Brightness = 0.65
+	pLight.Parent = lantern
+
+	-- 5. Janelas com moldura, peitoril e caixilhos em cruz (vidro âmbar quente, ZERO neon branco estourado!)
+	for _, wx in ipairs({ -size.X * 0.31, size.X * 0.31 }) do
+		local wy = baseTopY + size.Y * 0.56
+		createPart({
+			Name = "WindowFrame",
+			Size = Vector3.new(3.3, 3.6, 0.35),
+			CFrame = cframe * CFrame.new(wx, wy, frontZ - 0.08),
+			Color = trimColor,
+			Material = Enum.Material.WoodPlanks,
+			Parent = house,
+		})
+		createPart({
+			Name = "WindowGlass",
+			Size = Vector3.new(2.7, 3.0, 0.42),
+			CFrame = cframe * CFrame.new(wx, wy, frontZ - 0.12),
+			Color = Color3.fromRGB(246, 198, 126),
+			Material = Enum.Material.SmoothPlastic,
+			Parent = house,
+		})
+		createPart({
+			Name = "WindowMullionV",
+			Size = Vector3.new(0.22, 3.0, 0.50),
+			CFrame = cframe * CFrame.new(wx, wy, frontZ - 0.14),
+			Color = timberColor,
+			Material = Enum.Material.WoodPlanks,
+			CanCollide = false,
+			Parent = house,
+		})
+		createPart({
+			Name = "WindowMullionH",
+			Size = Vector3.new(2.7, 0.22, 0.50),
+			CFrame = cframe * CFrame.new(wx, wy, frontZ - 0.14),
+			Color = timberColor,
+			Material = Enum.Material.WoodPlanks,
+			CanCollide = false,
+			Parent = house,
+		})
+		createPart({
+			Name = "WindowSill",
+			Size = Vector3.new(3.7, 0.36, 0.85),
+			CFrame = cframe * CFrame.new(wx, wy - 1.82, frontZ - 0.28),
+			Color = timberColor,
+			Material = Enum.Material.WoodPlanks,
 			Parent = house,
 		})
 	end
@@ -572,53 +899,74 @@ local function buildCanyonGate(
 		then Enum.Material.Limestone
 		elseif zone.Id == "VolcanicCaldera" then Enum.Material.Basalt
 		else Enum.Material.Slate
+	local terrainRockMat = if zone.Id == "CoralReef"
+		then Enum.Material.Rock
+		elseif zone.Id == "VolcanicCaldera" then Enum.Material.Basalt
+		else Enum.Material.Slate
 	local wallCol = if zone.Id == "CoralReef"
 		then Color3.fromRGB(148, 163, 184)
 		elseif zone.Id == "VolcanicCaldera" then Color3.fromRGB(30, 35, 44)
 		else Color3.fromRGB(24, 24, 42)
 
-	-- Muralhas maciças fechando toda a travessia a Oeste e Leste (Y = -20 até Y = +72!)
+	-- 1. Selagem 100% hermética com desfiladeiros orgânicos de Terreno (X = -440..-26 e +26..+440, ZERO frestas!)
+	local terrain = workspace.Terrain
+	terrain:FillBlock(CFrame.new(-234, 22, gz), Vector3.new(416, 88, 38), terrainRockMat)
+	terrain:FillBlock(CFrame.new(234, 22, gz), Vector3.new(416, 88, 38), terrainRockMat)
+	for xRock = -230, 230, 42 do
+		if math.abs(xRock) >= 42 then
+			local hJitter = 28 + (math.abs(xRock * 7) % 20)
+			terrain:FillBall(
+				Vector3.new(xRock, hJitter, gz + ((xRock % 16) - 8)),
+				34,
+				terrainRockMat
+			)
+		end
+	end
+
+	-- Núcleo de colisão anti-clip embutido nas falésias (X = -440..-26 e +26..+440)
 	createPart({
 		Name = `CliffWallWest_{zone.Id}`,
-		Size = Vector3.new(280, 92, 26),
-		CFrame = CFrame.new(-158, 26, gz),
+		Size = Vector3.new(414, 110, 22),
+		CFrame = CFrame.new(-233, 35, gz),
 		Color = wallCol,
 		Material = wallMat,
+		Transparency = 1,
 		Parent = worldFolder,
 	})
 	createPart({
 		Name = `CliffWallEast_{zone.Id}`,
-		Size = Vector3.new(280, 92, 26),
-		CFrame = CFrame.new(158, 26, gz),
+		Size = Vector3.new(414, 110, 22),
+		CFrame = CFrame.new(233, 35, gz),
 		Color = wallCol,
 		Material = wallMat,
+		Transparency = 1,
 		Parent = worldFolder,
 	})
 
-	-- Ponte física atravessando a garganta central (X = -18..+18)
+	-- Passarela pedonal na lateral Oeste do portal (X=-18) + Canal marítimo aberto (X=-8..+24) p/ BARCOS passarem!
 	createPart({
 		Name = `PassBridge_{zone.Id}`,
-		Size = Vector3.new(24, 2.2, 68),
-		CFrame = CFrame.new(0, 3.0, gz),
+		Size = Vector3.new(12, 2.2, 72),
+		CFrame = CFrame.new(-17, 3.0, gz),
 		Color = Color3.fromRGB(110, 78, 48),
 		Material = Enum.Material.WoodPlanks,
 		Parent = worldFolder,
 	})
 
-	-- Pilares e Verga do Arco Monumental
-	for _, px in ipairs({ -16, 16 }) do
+	-- Pilares e Verga do Arco Monumental (vão amplo de 52 studs p/ pedestres + barcos)
+	for _, px in ipairs({ -26, 26 }) do
 		createPart({
 			Name = `GatePillar_{zone.Id}`,
-			Size = Vector3.new(6, 46, 8),
-			CFrame = CFrame.new(px, 23, gz),
+			Size = Vector3.new(7, 48, 10),
+			CFrame = CFrame.new(px, 24, gz),
 			Color = wallCol,
 			Material = Enum.Material.Marble,
 			Parent = worldFolder,
 		})
 		createPart({
 			Name = `GateRuneStrip_{zone.Id}`,
-			Size = Vector3.new(1.4, 38, 8.4),
-			CFrame = CFrame.new(px, 23, gz),
+			Size = Vector3.new(1.5, 40, 10.4),
+			CFrame = CFrame.new(px, 24, gz),
 			Color = accent,
 			Material = Enum.Material.Neon,
 			CanCollide = false,
@@ -627,8 +975,8 @@ local function buildCanyonGate(
 	end
 	createPart({
 		Name = `GateLintel_{zone.Id}`,
-		Size = Vector3.new(42, 7, 10),
-		CFrame = CFrame.new(0, 48, gz),
+		Size = Vector3.new(62, 7.5, 11),
+		CFrame = CFrame.new(0, 50, gz),
 		Color = wallCol,
 		Material = Enum.Material.Marble,
 		Parent = worldFolder,
@@ -637,17 +985,18 @@ local function buildCanyonGate(
 	-- Teto invisível alto sobre a garganta p/ evitar pulo por cima
 	createPart({
 		Name = `GateCeiling_{zone.Id}`,
-		Size = Vector3.new(40, 26, 26),
-		CFrame = CFrame.new(0, 64, gz),
+		Size = Vector3.new(56, 32, 26),
+		CFrame = CFrame.new(0, 68, gz),
 		Color = wallCol,
 		Material = wallMat,
+		Transparency = 1,
 		Parent = worldFolder,
 	})
 
-	-- A Barreira de Energia Física (controlada localmente por cliente após desbloqueio!)
+	-- A Barreira de Energia Física (bloqueia pedestres + barcos até ser desbloqueada!)
 	local gateBarrier = createPart({
 		Name = `Gate_{zone.Id}`,
-		Size = Vector3.new(36, 62, 2.5),
+		Size = Vector3.new(52, 66, 2.8),
 		CFrame = CFrame.new(0, 16, gz), -- De Y = -15 (fundo da água) até Y = +47!
 		Color = accent,
 		Material = Enum.Material.ForceField,
@@ -694,20 +1043,22 @@ local function buildMonumentalWorld(): ()
 	terrain.WaterWaveSize = 0.16
 	terrain.WaterWaveSpeed = 12
 
-	-- 1. OCEANO CONTÍNUO DE Z = +280 ATÉ Z = -2050 (3 grandes blocos contínuos)
+	-- 1. OCEANO CONTÍNUO DE Z = +280 ATÉ Z = -2120 (3 grandes blocos largos de 920 studs)
 	for _, zChunk in ipairs({ -140, -960, -1720 }) do
-		terrain:FillBlock(CFrame.new(0, -24, zChunk), Vector3.new(760, 10, 860), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(0, -9, zChunk), Vector3.new(760, 18, 860), Enum.Material.Water)
+		terrain:FillBlock(CFrame.new(0, -24, zChunk), Vector3.new(920, 10, 880), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(0, -9, zChunk), Vector3.new(920, 18, 880), Enum.Material.Water)
 	end
 
-	-- Muralhas laterais externas do Fjord (Oeste X=-245 e Leste X=+245 ao Sul de Z=-160)
-	for zCursor = -180, -1940, -160 do
+	-- Muralhas laterais contínuas do Fjord (Oeste X=-455..-215 e Leste X=+215..+455 ao Sul de Z=-170 — ZERO brechas!)
+	terrain:FillBlock(CFrame.new(-335, 22, -1145), Vector3.new(240, 100, 1950), Enum.Material.Rock)
+	terrain:FillBlock(CFrame.new(335, 22, -1145), Vector3.new(240, 100, 1950), Enum.Material.Rock)
+	for zCursor = -190, -1980, -110 do
 		local mat = if zCursor > -645
 			then Enum.Material.Rock
 			elseif zCursor > -1095 then Enum.Material.Basalt
 			else Enum.Material.Slate
-		terrain:FillBall(Vector3.new(-245, 22, zCursor), 58, mat)
-		terrain:FillBall(Vector3.new(245, 22, zCursor), 58, mat)
+		terrain:FillBall(Vector3.new(-230, 24, zCursor), 52, mat)
+		terrain:FillBall(Vector3.new(230, 24, zCursor), 52, mat)
 	end
 
 	local world = Instance.new("Folder")
@@ -729,11 +1080,16 @@ local function buildMonumentalWorld(): ()
 	b1.Name = "Biome1_PortoDeSolis"
 	b1.Parent = world
 
-	-- Massa de terra principal da Ilha 1
-	terrain:FillCylinder(CFrame.new(0, -1, 86), 10, 145, Enum.Material.Sand)
-	terrain:FillCylinder(CFrame.new(0, 3.0, 96), 9, 120, Enum.Material.LeafyGrass)
-	-- Montanha Oeste do Farol
+	-- Massa de terra principal da Ilha 1 (recuada p/ Z=+122 para manter o Cais & Mercador 100% livres!)
+	terrain:FillCylinder(CFrame.new(0, -1, 114), 10, 92, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(0, 3.2, 122), 8, 78, Enum.Material.LeafyGrass)
+	-- Escavação explícita de Ar sobre toda a faixa do Cais Central, Mercador, Bigorna e Praça
+	terrain:FillBlock(CFrame.new(0, 9.0, 4), Vector3.new(124, 14, 48), Enum.Material.Air)
+
+	-- Montanha Oeste do Farol (esculpida com camadas rochosas orgânicas)
 	terrain:FillCylinder(CFrame.new(-108, 16, 128), 36, 36, Enum.Material.Rock)
+	terrain:FillBall(Vector3.new(-92, 15, 112), 20, Enum.Material.Rock)
+	terrain:FillBall(Vector3.new(-124, 14, 116), 22, Enum.Material.Rock)
 	terrain:FillCylinder(CFrame.new(-108, 33, 128), 6, 26, Enum.Material.LeafyGrass)
 	-- Falésia Leste da Gruta da Cachoeira (com câmara oca escavada de Ar!)
 	terrain:FillBall(Vector3.new(108, 16, 122), 34, Enum.Material.Rock)
@@ -759,84 +1115,300 @@ local function buildMonumentalWorld(): ()
 		Parent = b1,
 	})
 
-	-- Rampa/Escadaria serpenteando até o topo do Farol (leva ao Segredo S01!)
+	-- Escadaria Maciça de Pedra + Corrimão Náutico subindo até o topo do Farol (ZERO degraus flutuando!)
+	local stairStart = Vector3.new(-58, 7.2, 74)
+	local stairEnd = Vector3.new(-100, 36.2, 122)
+	local stairDir = (stairEnd - stairStart)
+	local stairFlatDir = Vector3.new(stairDir.X, 0, stairDir.Z).Unit
+	local stairRight = stairFlatDir:Cross(Vector3.new(0, 1, 0)).Unit
+	local stairYaw = math.atan2(-stairFlatDir.X, -stairFlatDir.Z)
+
 	for step = 0, 16 do
 		local t = step / 16
-		local pos = Vector3.new(-62 - t * 42, 4.5 + t * 31.5, 72 + t * 52)
+		local topPos = stairStart:Lerp(stairEnd, t)
+		local colHeight = math.max(4, topPos.Y - 2.0)
+		local stepCF = CFrame.new(topPos.X, 2.0 + colHeight * 0.5, topPos.Z)
+			* CFrame.Angles(0, stairYaw, 0)
+
+		-- Coluna maciça de pedra ancorada no subsolo da ilha
+		createPart({
+			Name = `LighthouseStepBase_{step}`,
+			Size = Vector3.new(10.5, colHeight, 5.2),
+			CFrame = stepCF,
+			Color = Color3.fromRGB(115, 126, 140),
+			Material = Enum.Material.Cobblestone,
+			Parent = b1,
+		})
+		-- Degrau superior de ardósia
 		createPart({
 			Name = `LighthouseStep_{step}`,
-			Size = Vector3.new(10, 2.2, 9),
-			CFrame = CFrame.new(pos),
+			Size = Vector3.new(11.2, 0.7, 5.8),
+			CFrame = CFrame.new(topPos) * CFrame.Angles(0, stairYaw, 0),
+			Color = Color3.fromRGB(148, 163, 184),
+			Material = Enum.Material.Slate,
+			Parent = b1,
+		})
+
+		-- Postes de madeira do corrimão a cada 2 degraus + lanternas quentes na base, meio e topo
+		if step % 2 == 0 then
+			for _, side in ipairs({ -5.2, 5.2 }) do
+				local postBase = topPos + stairRight * side
+				createPart({
+					Name = `StairPost_{step}_{side}`,
+					Size = Vector3.new(0.65, 4.0, 0.65),
+					CFrame = CFrame.new(postBase + Vector3.new(0, 2.1, 0)),
+					Color = Color3.fromRGB(92, 58, 34),
+					Material = Enum.Material.WoodPlanks,
+					Parent = b1,
+				})
+				if (step == 0 or step == 8 or step == 16) and side > 0 then
+					local lamp = createPart({
+						Name = `StairLantern_{step}`,
+						Size = Vector3.new(0.9, 1.1, 0.9),
+						CFrame = CFrame.new(postBase + Vector3.new(0, 4.5, 0)),
+						Color = Color3.fromRGB(255, 222, 150),
+						Material = Enum.Material.Glass,
+						CanCollide = false,
+						Parent = b1,
+					})
+					local lLight = Instance.new("PointLight")
+					lLight.Color = Color3.fromRGB(255, 215, 145)
+					lLight.Range = 16
+					lLight.Brightness = 0.7
+					lLight.Parent = lamp
+				end
+			end
+		end
+	end
+
+	-- Corrimãos inclinados contínuos nas duas laterais da escadaria
+	for _, side in ipairs({ -5.2, 5.2 }) do
+		local rA = stairStart + stairRight * side + Vector3.new(0, 3.6, 0)
+		local rB = stairEnd + stairRight * side + Vector3.new(0, 3.6, 0)
+		local rMid = (rA + rB) * 0.5
+		createPart({
+			Name = `StairRail_{side}`,
+			Size = Vector3.new(0.42, 0.42, (rB - rA).Magnitude + 1.0),
+			CFrame = CFrame.lookAt(rMid, rB),
+			Color = Color3.fromRGB(122, 82, 48),
+			Material = Enum.Material.WoodPlanks,
+			Parent = b1,
+		})
+	end
+
+	-- Farol de Solis Detalhado e Fosco no topo da montanha (-108, 36, 128) — ZERO estouro de luz!
+	createPart({
+		Name = "LighthouseDeck",
+		Size = Vector3.new(26, 2.8, 26),
+		CFrame = CFrame.new(-108, 36.4, 128),
+		Color = Color3.fromRGB(148, 163, 184),
+		Material = Enum.Material.Cobblestone,
+		Parent = b1,
+	})
+	-- Base octogonal de pedra + porta arqueada
+	createPart({
+		Name = "LighthouseStoneBase",
+		Size = Vector3.new(6.5, 11.4, 11.4),
+		CFrame = CFrame.new(-114, 40.5, 134) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(115, 126, 140),
+		Material = Enum.Material.Cobblestone,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+	createPart({
+		Name = "LighthouseDoor",
+		Size = Vector3.new(2.8, 5.2, 0.8),
+		CFrame = CFrame.new(-110, 40.1, 130) * CFrame.Angles(0, math.rad(-45), 0),
+		Color = Color3.fromRGB(96, 58, 32),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b1,
+	})
+	-- 5 anéis cônicos em Concrete fosco (sem estourar Bloom!)
+	for seg = 1, 5 do
+		local diam = 10.2 - seg * 0.85
+		createPart({
+			Name = `LighthouseTower_{seg}`,
+			Size = Vector3.new(5.6, diam, diam),
+			CFrame = CFrame.new(-114, 41.2 + seg * 5.4, 134) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = if seg % 2 == 1
+				then Color3.fromRGB(224, 228, 234)
+				else Color3.fromRGB(186, 42, 42),
+			Material = Enum.Material.Concrete,
+			Shape = Enum.PartType.Cylinder,
+			Parent = b1,
+		})
+	end
+	-- Varanda de ferro escuro + cúpula de vidro + teto cônico
+	createPart({
+		Name = "LighthouseGallery",
+		Size = Vector3.new(1.1, 9.6, 9.6),
+		CFrame = CFrame.new(-114, 71.2, 134) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(30, 41, 59),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+	for rp = 1, 8 do
+		local ang = math.rad(rp * 45)
+		createPart({
+			Name = `GalleryRailPost_{rp}`,
+			Size = Vector3.new(0.32, 2.6, 0.32),
+			CFrame = CFrame.new(-114 + math.cos(ang) * 4.4, 73.0, 134 + math.sin(ang) * 4.4),
+			Color = Color3.fromRGB(30, 41, 59),
+			Material = Enum.Material.Metal,
+			Parent = b1,
+		})
+	end
+	createPart({
+		Name = "LighthouseGlassRoom",
+		Size = Vector3.new(5.0, 5.8, 5.8),
+		CFrame = CFrame.new(-114, 74.2, 134) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(203, 213, 225),
+		Material = Enum.Material.Glass,
+		Transparency = 0.45,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+	createPart({
+		Name = "LighthouseCapRoof",
+		Size = Vector3.new(2.2, 6.8, 6.8),
+		CFrame = CFrame.new(-114, 77.6, 134) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(30, 41, 59),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+	local lhBeacon = createPart({
+		Name = "LighthouseBeacon",
+		Size = Vector3.new(3.2, 3.2, 3.2),
+		CFrame = CFrame.new(-114, 74.2, 134),
+		Color = Color3.fromRGB(255, 226, 156),
+		Material = Enum.Material.Neon,
+		Shape = Enum.PartType.Ball,
+		CanCollide = false,
+		Parent = b1,
+	})
+	local lhLight = Instance.new("PointLight")
+	lhLight.Color = Color3.fromRGB(255, 228, 165)
+	lhLight.Range = 26
+	lhLight.Brightness = 1.0
+	lhLight.Parent = lhBeacon
+
+	-- Casas Costeiras Estilizadas da Vila de Solis (posicionadas sobre o platô verde recuado Z=76..92)
+	buildHarborHouse(
+		b1,
+		CFrame.new(-36, 7.1, 78) * CFrame.Angles(0, math.rad(18), 0),
+		Color3.fromRGB(242, 232, 212),
+		Color3.fromRGB(168, 62, 42),
+		Vector3.new(17, 11.5, 13.5)
+	)
+	buildHarborHouse(
+		b1,
+		CFrame.new(0, 7.2, 92),
+		Color3.fromRGB(228, 238, 246),
+		Color3.fromRGB(38, 72, 138),
+		Vector3.new(21, 13.0, 14.5)
+	)
+	buildHarborHouse(
+		b1,
+		CFrame.new(36, 7.1, 78) * CFrame.Angles(0, math.rad(-18), 0),
+		Color3.fromRGB(246, 236, 206),
+		Color3.fromRGB(48, 112, 86),
+		Vector3.new(17, 11.5, 13.5)
+	)
+
+	-- Escada / Rampa de pedra conectando o Cais Central (Z=30, Y=4.1) ao Platô da Vila (Z=50, Y=7.2)
+	for s = 0, 5 do
+		local t = s / 5
+		createPart({
+			Name = `HarborEntryStep_{s}`,
+			Size = Vector3.new(14, 1.8 + t * 3.0, 4.4),
+			CFrame = CFrame.new(0, 3.2 + t * 2.0, 31 + t * 18),
 			Color = Color3.fromRGB(148, 163, 184),
 			Material = Enum.Material.Cobblestone,
 			Parent = b1,
 		})
 	end
 
-	-- Farol de Solis no topo da montanha (-108, 36, 128)
-	createPart({
-		Name = "LighthouseDeck",
-		Size = Vector3.new(24, 2.4, 24),
-		CFrame = CFrame.new(-108, 36.8, 128),
-		Color = Color3.fromRGB(203, 213, 225),
-		Material = Enum.Material.Cobblestone,
-		Parent = b1,
-	})
-	for seg = 1, 4 do
+	-- Trilha de pedras (Cobblestone) ligando Cais → Praça da Vila → Casas → Escadaria do Farol
+	local pathPoints = {
+		Vector3.new(0, 7.15, 54),
+		Vector3.new(0, 7.15, 62),
+		Vector3.new(0, 7.15, 70),
+		Vector3.new(-12, 7.15, 66),
+		Vector3.new(-24, 7.15, 66),
+		Vector3.new(-40, 7.15, 68),
+		Vector3.new(-52, 7.15, 71),
+		Vector3.new(12, 7.15, 66),
+		Vector3.new(24, 7.15, 66),
+	}
+	for idx, pPos in ipairs(pathPoints) do
 		createPart({
-			Name = `LighthouseTower_{seg}`,
-			Size = Vector3.new(7.5, 10 - seg * 0.8, 10 - seg * 0.8),
-			CFrame = CFrame.new(-114, 38 + seg * 7.2, 134) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = if seg % 2 == 1
-				then Color3.fromRGB(248, 250, 252)
-				else Color3.fromRGB(220, 38, 38),
-			Material = Enum.Material.Limestone,
+			Name = `VillageStonePath_{idx}`,
+			Size = Vector3.new(0.4, 8.6, 8.6),
+			CFrame = CFrame.new(pPos) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(168, 174, 182),
+			Material = Enum.Material.Cobblestone,
 			Shape = Enum.PartType.Cylinder,
 			Parent = b1,
 		})
 	end
-	local lhBeacon = createPart({
-		Name = "LighthouseBeacon",
-		Size = Vector3.new(5.5, 5.5, 5.5),
-		CFrame = CFrame.new(-114, 71, 134),
-		Color = Color3.fromRGB(253, 224, 71),
-		Material = Enum.Material.Neon,
-		Shape = Enum.PartType.Ball,
-		Parent = b1,
-	})
-	local lhLight = Instance.new("PointLight")
-	lhLight.Color = Color3.fromRGB(253, 224, 71)
-	lhLight.Range = 60
-	lhLight.Brightness = 2.5
-	lhLight.Parent = lhBeacon
 
-	-- Casas Costeiras Mediterrâneas da Vila de Solis
-	buildHarborHouse(
-		b1,
-		CFrame.new(-38, 6.8, 72) * CFrame.Angles(0, math.rad(16), 0),
-		Color3.fromRGB(245, 235, 215),
-		Color3.fromRGB(185, 68, 42),
-		Vector3.new(18, 13, 14)
-	)
-	buildHarborHouse(
-		b1,
-		CFrame.new(0, 7.2, 82),
-		Color3.fromRGB(224, 242, 254),
-		Color3.fromRGB(30, 64, 175),
-		Vector3.new(22, 15, 15)
-	)
-	buildHarborHouse(
-		b1,
-		CFrame.new(38, 6.8, 72) * CFrame.Angles(0, math.rad(-16), 0),
-		Color3.fromRGB(254, 243, 199),
-		Color3.fromRGB(180, 83, 9),
-		Vector3.new(18, 13, 14)
-	)
+	-- Props náuticos na praça da vila (barris, caixotes, postes com lanterna quente e arbustos costeiros)
+	local barrelPositions = {
+		Vector3.new(-15, 8.4, 58),
+		Vector3.new(-17.4, 8.4, 59.2),
+		Vector3.new(16, 8.4, 57),
+		Vector3.new(25, 8.4, 70),
+		Vector3.new(-24, 8.4, 72),
+	}
+	for idx, bPos in ipairs(barrelPositions) do
+		createPart({
+			Name = `HarborBarrel_{idx}`,
+			Size = Vector3.new(2.4, 2.0, 2.0),
+			CFrame = CFrame.new(bPos) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(118, 76, 42),
+			Material = Enum.Material.WoodPlanks,
+			Shape = Enum.PartType.Cylinder,
+			Parent = b1,
+		})
+	end
+	local lampPosts = {
+		Vector3.new(-9, 7.2, 52),
+		Vector3.new(9, 7.2, 52),
+		Vector3.new(-28, 7.2, 62),
+		Vector3.new(28, 7.2, 62),
+	}
+	for idx, lpPos in ipairs(lampPosts) do
+		createPart({
+			Name = `VillageLampPost_{idx}`,
+			Size = Vector3.new(0.55, 8.2, 0.55),
+			CFrame = CFrame.new(lpPos + Vector3.new(0, 4.1, 0)),
+			Color = Color3.fromRGB(38, 48, 64),
+			Material = Enum.Material.Metal,
+			Parent = b1,
+		})
+		local bulb = createPart({
+			Name = `VillageLampBulb_{idx}`,
+			Size = Vector3.new(1.0, 1.2, 1.0),
+			CFrame = CFrame.new(lpPos + Vector3.new(0, 8.4, 0)),
+			Color = Color3.fromRGB(255, 220, 148),
+			Material = Enum.Material.Glass,
+			CanCollide = false,
+			Parent = b1,
+		})
+		local vl = Instance.new("PointLight")
+		vl.Color = Color3.fromRGB(255, 214, 140)
+		vl.Range = 20
+		vl.Brightness = 0.85
+		vl.Parent = bulb
+	end
 
-	buildPalmTree(b1, Vector3.new(-54, 6.5, 48), 25, 1.1)
-	buildPalmTree(b1, Vector3.new(56, 6.5, 52), -30, 1.05)
-	buildPalmTree(b1, Vector3.new(-22, 7.2, 102), 85, 1.15)
-	buildPalmTree(b1, Vector3.new(26, 7.2, 104), -110, 1.1)
+	buildPalmTree(b1, Vector3.new(-50, 7.0, 56), 25, 1.15)
+	buildPalmTree(b1, Vector3.new(52, 7.0, 58), -32, 1.10)
+	buildPalmTree(b1, Vector3.new(-22, 7.2, 108), 85, 1.18)
+	buildPalmTree(b1, Vector3.new(26, 7.2, 110), -110, 1.12)
+	buildPalmTree(b1, Vector3.new(60, 7.0, 84), -70, 1.05)
 
 	-- Grande Cais Principal de Solis + Píer da Baía Dourada
 	createPart({

@@ -117,19 +117,19 @@ local function ensureLighthouseSweepBeam(): ()
 	att0.Parent = pivot
 
 	local att1 = Instance.new("Attachment")
-	att1.Position = Vector3.new(0, -14, -110)
+	att1.Position = Vector3.new(0, 2, -135)
 	att1.Parent = pivot
 
 	local beam = Instance.new("Beam")
 	beam.Attachment0 = att0
 	beam.Attachment1 = att1
-	beam.Width0 = 3.5
-	beam.Width1 = 26
-	beam.LightEmission = 1
+	beam.Width0 = 2.2
+	beam.Width1 = 20
+	beam.LightEmission = 0.75
 	beam.FaceCamera = true
-	beam.Color = ColorSequence.new(Color3.fromRGB(254, 240, 138))
+	beam.Color = ColorSequence.new(Color3.fromRGB(255, 244, 200))
 	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0, 0.80),
 		NumberSequenceKeypoint.new(1, 1.0),
 	})
 	beam.Parent = pivot
