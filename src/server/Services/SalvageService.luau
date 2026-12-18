@@ -926,6 +926,26 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 			root.CFrame = CFrame.new(zone.TeleportPos)
 		end
 	elseif action == "EnchantRod" then
+		-- Validação física rigorosa: jogador precisa estar perto da Bigorna Arcana no Cais!
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local world = workspace:FindFirstChild("AbyssalWorld")
+		local anvil = if world then world:FindFirstChild("EnchantAnvil") else nil
+		if
+			not root
+			or not root:IsA("BasePart")
+			or not anvil
+			or not anvil:IsA("BasePart")
+			or (root.Position - anvil.Position).Magnitude > 16
+		then
+			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.8 })
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = "✨ Aproxime-se da Bigorna Arcana no Cais do Porto para encantar sua sonda!",
+			})
+			return
+		end
+
 		local rodId = data.Inventory.EquippedRod
 		if
 			DataService.SpendCurrency(
@@ -949,10 +969,16 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 				Remotes.Get("FeedbackCue")
 					:FireClient(player, { Kind = "CatchRare", Intensity = 1.0 })
 				Remotes.Get("SalvageResult"):FireClient(player, {
-					Success = false,
-					Reason = `✨ Sonda encantada com: {picked.Name} ({picked.Description})!`,
+					Status = "Success",
+					Message = `✨ Sonda encantada com: {picked.Name} ({picked.Description})!`,
 				})
 			end
+		else
+			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.8 })
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "Error",
+				Message = `Moedas insuficientes! Encantar custa {RodsConfig.EnchantRollCost}💰.`,
+			})
 		end
 	elseif action == "BuyTotem" and type(payload) == "string" then
 		for _, totem in ipairs(RetentionConfig.TotemSinks) do

@@ -508,25 +508,17 @@ local function renderModalContent(): ()
 		local currentEnchant = profile.Inventory.RodEnchants[profile.Inventory.EquippedRod]
 			or "Nenhum"
 		local encLbl = Instance.new("TextLabel")
-		encLbl.Size = UDim2.new(1, -140, 1, -8)
+		encLbl.Size = UDim2.new(1, -24, 1, -8)
 		encLbl.Position = UDim2.fromOffset(12, 4)
 		encLbl.BackgroundTransparency = 1
 		encLbl.TextXAlignment = Enum.TextXAlignment.Left
-		encLbl.Font = Enum.Font.GothamBold
-		encLbl.TextSize = 13
+		encLbl.TextWrapped = true
+		encLbl.Font = Enum.Font.GothamMedium
+		encLbl.TextSize = 12
 		encLbl.TextColor3 = Color3.fromRGB(216, 180, 254)
-		encLbl.Text = `✨ Encantar Sonda Atual (Atual: {currentEnchant})`
+		encLbl.Text =
+			`✨ Encantamento Atual: {currentEnchant}\nVá até a Bigorna Arcana no Cais do Porto ({RodsConfig.EnchantRollCost}💰) para encantar!`
 		encLbl.Parent = encCard
-		makePillButton(
-			encCard,
-			`{RodsConfig.EnchantRollCost}💰`,
-			Color3.fromRGB(147, 51, 234),
-			UDim2.fromOffset(114, 36),
-			UDim2.new(1, -124, 0.5, -18),
-			function()
-				Remotes.Get("ShopAction"):FireServer("EnchantRod")
-			end
-		)
 
 		for _, totem in ipairs(RetentionConfig.TotemSinks) do
 			local tCard = makeRowCard(modalScroll, 56, Color3.fromRGB(245, 158, 11))
@@ -1042,22 +1034,176 @@ local function buildHud(): ()
 	end)
 	galleryIncomeBtn = galBtn
 
-	-- Botão discreto de Áudio (🔊 / 🔇) ao lado do painel de Moedas
-	local muteBtn = Instance.new("TextButton")
-	muteBtn.Name = "AudioMuteButton"
-	muteBtn.Size = UDim2.fromOffset(40, 40)
-	muteBtn.Position = UDim2.fromOffset(238, 10)
-	muteBtn.BackgroundColor3 = SURFACE_DARK
-	muteBtn.BackgroundTransparency = 0.14
-	muteBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
-	muteBtn.Font = Enum.Font.GothamBold
-	muteBtn.TextSize = 16
-	muteBtn.Text = "🔊"
-	muteBtn.Parent = screenGui
-	styleGlass(muteBtn, 12, BORDER_SUBTLE, 0.45)
-	muteBtn.Activated:Connect(function()
-		local muted = AudioController.ToggleMute()
-		muteBtn.Text = if muted then "🔇" else "🔊"
+	-- Botão de Mixer de Áudio (🔊) + Painel com 3 canais independentes (Música / Mar / SFX)
+	local audioBtn = Instance.new("TextButton")
+	audioBtn.Name = "AudioMixerButton"
+	audioBtn.Size = UDim2.fromOffset(40, 40)
+	audioBtn.Position = UDim2.fromOffset(238, 10)
+	audioBtn.BackgroundColor3 = SURFACE_DARK
+	audioBtn.BackgroundTransparency = 0.14
+	audioBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
+	audioBtn.Font = Enum.Font.GothamBold
+	audioBtn.TextSize = 16
+	audioBtn.Text = "🔊"
+	audioBtn.Parent = screenGui
+	styleGlass(audioBtn, 12, BORDER_SUBTLE, 0.45)
+
+	local mixerPanel = Instance.new("Frame")
+	mixerPanel.Name = "AudioMixerPanel"
+	mixerPanel.Size = UDim2.fromOffset(252, 168)
+	mixerPanel.Position = UDim2.fromOffset(238, 56)
+	mixerPanel.BackgroundColor3 = SURFACE_DARK
+	mixerPanel.BackgroundTransparency = 0.06
+	mixerPanel.Visible = false
+	mixerPanel.ZIndex = 20
+	mixerPanel.Parent = screenGui
+	styleGlass(mixerPanel, 12, Color3.fromRGB(56, 189, 248), 0.35)
+
+	local mixerTitle = Instance.new("TextLabel")
+	mixerTitle.Size = UDim2.new(1, -16, 0, 24)
+	mixerTitle.Position = UDim2.fromOffset(10, 6)
+	mixerTitle.BackgroundTransparency = 1
+	mixerTitle.TextXAlignment = Enum.TextXAlignment.Left
+	mixerTitle.Font = Enum.Font.GothamBold
+	mixerTitle.TextSize = 12
+	mixerTitle.TextColor3 = Color3.fromRGB(186, 230, 253)
+	mixerTitle.Text = "🎛️  Mixer de Volume"
+	mixerTitle.ZIndex = 21
+	mixerTitle.Parent = mixerPanel
+
+	local channels: { { Key: AudioController.AudioChannel, Label: string, Color: Color3 } } = {
+		{ Key = "Music", Label = "🎵 Música", Color = Color3.fromRGB(99, 102, 241) },
+		{ Key = "Ambience", Label = "🌊 Mar/Barco", Color = Color3.fromRGB(56, 189, 248) },
+		{ Key = "SFX", Label = "🔔 Efeitos", Color = Color3.fromRGB(52, 211, 153) },
+	}
+
+	local function refreshAudioIcon(): ()
+		audioBtn.Text = if AudioController.IsAllMuted() then "🔇" else "🔊"
+	end
+
+	for idx, ch in ipairs(channels) do
+		local rowY = 32 + (idx - 1) * 44
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -16, 0, 38)
+		row.Position = UDim2.fromOffset(8, rowY)
+		row.BackgroundColor3 = CARD_DARK
+		row.BackgroundTransparency = 0.2
+		row.ZIndex = 21
+		row.Parent = mixerPanel
+		styleGlass(row, 8, BORDER_SUBTLE, 0.55)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromOffset(84, 20)
+		lbl.Position = UDim2.fromOffset(8, 2)
+		lbl.BackgroundTransparency = 1
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 11
+		lbl.TextColor3 = Color3.fromRGB(226, 232, 240)
+		lbl.Text = ch.Label
+		lbl.ZIndex = 22
+		lbl.Parent = row
+
+		local pctLbl = Instance.new("TextLabel")
+		pctLbl.Size = UDim2.fromOffset(42, 20)
+		pctLbl.Position = UDim2.fromOffset(92, 2)
+		pctLbl.BackgroundTransparency = 1
+		pctLbl.TextXAlignment = Enum.TextXAlignment.Right
+		pctLbl.Font = Enum.Font.GothamMedium
+		pctLbl.TextSize = 11
+		pctLbl.TextColor3 = ch.Color
+		pctLbl.ZIndex = 22
+		pctLbl.Parent = row
+
+		local barBg = Instance.new("Frame")
+		barBg.Size = UDim2.fromOffset(126, 6)
+		barBg.Position = UDim2.fromOffset(8, 25)
+		barBg.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+		barBg.ZIndex = 22
+		barBg.Parent = row
+		local bCorner = Instance.new("UICorner")
+		bCorner.CornerRadius = UDim.new(1, 0)
+		bCorner.Parent = barBg
+
+		local barFill = Instance.new("Frame")
+		barFill.Size = UDim2.new(0.75, 0, 1, 0)
+		barFill.BackgroundColor3 = ch.Color
+		barFill.ZIndex = 23
+		barFill.Parent = barBg
+		local fCorner = Instance.new("UICorner")
+		fCorner.CornerRadius = UDim.new(1, 0)
+		fCorner.Parent = barFill
+
+		local chMuteBtn = Instance.new("TextButton")
+		chMuteBtn.Size = UDim2.fromOffset(26, 26)
+		chMuteBtn.Position = UDim2.new(1, -90, 0.5, -13)
+		chMuteBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+		chMuteBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
+		chMuteBtn.Font = Enum.Font.GothamBold
+		chMuteBtn.TextSize = 12
+		chMuteBtn.ZIndex = 22
+		chMuteBtn.Parent = row
+		local cmCorner = Instance.new("UICorner")
+		cmCorner.CornerRadius = UDim.new(0, 6)
+		cmCorner.Parent = chMuteBtn
+
+		local minusBtn = Instance.new("TextButton")
+		minusBtn.Size = UDim2.fromOffset(26, 26)
+		minusBtn.Position = UDim2.new(1, -60, 0.5, -13)
+		minusBtn.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
+		minusBtn.TextColor3 = Color3.fromRGB(248, 250, 252)
+		minusBtn.Font = Enum.Font.GothamBold
+		minusBtn.TextSize = 14
+		minusBtn.Text = "-"
+		minusBtn.ZIndex = 22
+		minusBtn.Parent = row
+		local mnCorner = Instance.new("UICorner")
+		mnCorner.CornerRadius = UDim.new(0, 6)
+		mnCorner.Parent = minusBtn
+
+		local plusBtn = Instance.new("TextButton")
+		plusBtn.Size = UDim2.fromOffset(26, 26)
+		plusBtn.Position = UDim2.new(1, -30, 0.5, -13)
+		plusBtn.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
+		plusBtn.TextColor3 = Color3.fromRGB(248, 250, 252)
+		plusBtn.Font = Enum.Font.GothamBold
+		plusBtn.TextSize = 14
+		plusBtn.Text = "+"
+		plusBtn.ZIndex = 22
+		plusBtn.Parent = row
+		local plCorner = Instance.new("UICorner")
+		plCorner.CornerRadius = UDim.new(0, 6)
+		plCorner.Parent = plusBtn
+
+		local function syncRow(): ()
+			local vol, isMuted = AudioController.GetChannelState(ch.Key)
+			local eff = if isMuted then 0 else vol
+			pctLbl.Text = `{math.floor(eff * 100 + 0.5)}%`
+			barFill.Size = UDim2.new(eff, 0, 1, 0)
+			chMuteBtn.Text = if isMuted then "🔇" else "🔊"
+			refreshAudioIcon()
+		end
+
+		chMuteBtn.Activated:Connect(function()
+			AudioController.ToggleChannelMute(ch.Key)
+			syncRow()
+		end)
+		minusBtn.Activated:Connect(function()
+			local vol = AudioController.GetChannelState(ch.Key)
+			AudioController.SetChannelVolume(ch.Key, vol - 0.1)
+			syncRow()
+		end)
+		plusBtn.Activated:Connect(function()
+			local vol = AudioController.GetChannelState(ch.Key)
+			AudioController.SetChannelVolume(ch.Key, vol + 0.1)
+			syncRow()
+		end)
+
+		syncRow()
+	end
+
+	audioBtn.Activated:Connect(function()
+		mixerPanel.Visible = not mixerPanel.Visible
 	end)
 
 	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)

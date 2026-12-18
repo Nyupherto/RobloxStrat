@@ -1462,35 +1462,167 @@ local function buildMonumentalWorld(): ()
 		end
 	end
 
-	-- Tenda do Mercador (-24, 4.1, 10)
+	-- =========================================================================
+	-- TENDA DO MERCADOR DO PORTO (-25, 4.1, 10) — 4 Pilares, Props & NPC!
+	-- =========================================================================
 	local stallPos = Vector3.new(-25, 4.1, 10)
 	local merchantStand = createPart({
 		Name = "MerchantStand",
-		Size = Vector3.new(10, 3.2, 4.8),
+		Size = Vector3.new(10.5, 3.2, 4.4),
 		CFrame = CFrame.new(stallPos + Vector3.new(0, 1.6, 0)),
 		Color = Color3.fromRGB(118, 74, 40),
 		Material = Enum.Material.WoodPlanks,
 		Parent = world,
 	})
+	-- Tampo com moldura + 4 pilares sólidos sustentando o toldo (zero toldo flutuando!)
+	createPart({
+		Name = "CounterTop",
+		Size = Vector3.new(11.2, 0.45, 5.2),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 3.35, 0)),
+		Color = Color3.fromRGB(146, 98, 56),
+		Material = Enum.Material.WoodPlanks,
+		Parent = merchantStand,
+	})
+	for _, px in ipairs({ -5.0, 5.0 }) do
+		for _, pz in ipairs({ -2.1, 2.5 }) do
+			local pHeight = if pz < 0 then 8.2 else 7.4
+			createPart({
+				Name = "StallPillar",
+				Size = Vector3.new(0.65, pHeight, 0.65),
+				CFrame = CFrame.new(stallPos + Vector3.new(px, pHeight * 0.5, pz)),
+				Color = Color3.fromRGB(88, 54, 28),
+				Material = Enum.Material.WoodPlanks,
+				Parent = merchantStand,
+			})
+		end
+	end
+	-- Vigas superiores + toldo listrado inclinado
+	createPart({
+		Name = "FrontBeam",
+		Size = Vector3.new(11.0, 0.55, 0.65),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 8.1, -2.1)),
+		Color = Color3.fromRGB(88, 54, 28),
+		Material = Enum.Material.WoodPlanks,
+		Parent = merchantStand,
+	})
 	for stripe = -2, 2 do
 		createPart({
 			Name = `Awning_{stripe}`,
-			Size = Vector3.new(2.2, 0.55, 6.4),
-			CFrame = CFrame.new(stallPos + Vector3.new(stripe * 2.2, 7.8, -0.2))
-				* CFrame.Angles(math.rad(10), 0, 0),
+			Size = Vector3.new(2.25, 0.48, 6.4),
+			CFrame = CFrame.new(stallPos + Vector3.new(stripe * 2.25, 8.1, 0.2))
+				* CFrame.Angles(math.rad(-10), 0, 0),
 			Color = if stripe % 2 == 0
-				then Color3.fromRGB(185, 28, 28)
+				then Color3.fromRGB(185, 36, 36)
 				else Color3.fromRGB(246, 240, 224),
 			Material = Enum.Material.Fabric,
 			Parent = merchantStand,
 		})
 	end
+	-- Lanternas quentes penduradas + Balança dourada + Sacos de moedas + Caixotes
+	for _, lx in ipairs({ -4.2, 4.2 }) do
+		local lamp = createPart({
+			Name = "StallLantern",
+			Size = Vector3.new(0.75, 0.95, 0.75),
+			CFrame = CFrame.new(stallPos + Vector3.new(lx, 7.2, -2.1)),
+			Color = Color3.fromRGB(255, 220, 145),
+			Material = Enum.Material.Glass,
+			CanCollide = false,
+			Parent = merchantStand,
+		})
+		local sLight = Instance.new("PointLight")
+		sLight.Color = Color3.fromRGB(255, 212, 138)
+		sLight.Range = 18
+		sLight.Brightness = 0.85
+		sLight.Parent = lamp
+	end
+	-- Balança dourada no balcão
+	createPart({
+		Name = "GoldScaleStem",
+		Size = Vector3.new(0.25, 1.5, 0.25),
+		CFrame = CFrame.new(stallPos + Vector3.new(-3.2, 4.3, -0.5)),
+		Color = Color3.fromRGB(234, 179, 8),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	createPart({
+		Name = "GoldScaleBar",
+		Size = Vector3.new(1.8, 0.18, 0.18),
+		CFrame = CFrame.new(stallPos + Vector3.new(-3.2, 4.95, -0.5)),
+		Color = Color3.fromRGB(234, 179, 8),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	-- Sacos de moedas & caixote lateral
+	createPart({
+		Name = "CoinSack",
+		Size = Vector3.new(1.3, 1.2, 1.3),
+		CFrame = CFrame.new(stallPos + Vector3.new(3.1, 4.1, -0.4)),
+		Color = Color3.fromRGB(202, 162, 92),
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Ball,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	createPart({
+		Name = "MerchantCrate",
+		Size = Vector3.new(2.6, 2.4, 2.6),
+		CFrame = CFrame.new(stallPos + Vector3.new(-6.8, 1.2, 0.6))
+			* CFrame.Angles(0, math.rad(14), 0),
+		Color = Color3.fromRGB(132, 88, 52),
+		Material = Enum.Material.WoodPlanks,
+		Parent = merchantStand,
+	})
+	-- NPC Estilizado do Mercador atrás do balcão (olhando para -Z)
+	createPart({
+		Name = "MerchantBody",
+		Size = Vector3.new(2.2, 2.6, 1.2),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 4.3, 1.8)),
+		Color = Color3.fromRGB(30, 58, 138),
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	createPart({
+		Name = "MerchantHead",
+		Size = Vector3.new(1.5, 1.5, 1.5),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 6.25, 1.8)),
+		Color = Color3.fromRGB(246, 206, 172),
+		Material = Enum.Material.SmoothPlastic,
+		Shape = Enum.PartType.Ball,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	createPart({
+		Name = "MerchantHatBrim",
+		Size = Vector3.new(0.22, 2.0, 2.0),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 6.95, 1.8))
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(15, 23, 42),
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+	createPart({
+		Name = "MerchantHatTop",
+		Size = Vector3.new(0.75, 1.5, 1.5),
+		CFrame = CFrame.new(stallPos + Vector3.new(0, 7.35, 1.8))
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(234, 179, 8),
+		Material = Enum.Material.Fabric,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = merchantStand,
+	})
+
 	addWorldSign(
 		merchantStand,
 		"💰 MERCADOR DO PORTO",
 		Color3.fromRGB(250, 204, 21),
-		Vector2.new(9, 1.9),
-		7.8,
+		Vector2.new(9.5, 1.9),
+		8.6,
 		55
 	)
 
@@ -1502,33 +1634,141 @@ local function buildMonumentalWorld(): ()
 	sellPrompt.HoldDuration = 0
 	sellPrompt.Parent = merchantStand
 
-	-- Bigorna Mística de Encantamento (+25, 4.1, 10)
+	-- =========================================================================
+	-- FORJA & BIGORNA ARCANA (+25, 4.1, 10) — Bigorna Esculpida + Braseiro!
+	-- =========================================================================
+	local anvilBasePos = Vector3.new(25, 4.1, 10)
 	local anvilStand = createPart({
 		Name = "EnchantAnvil",
-		Size = Vector3.new(5.5, 3.2, 3.6),
-		CFrame = CFrame.new(25, 5.7, 10),
-		Color = Color3.fromRGB(51, 65, 85),
-		Material = Enum.Material.Metal,
+		Size = Vector3.new(8.2, 1.0, 8.2),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(0, 0.5, 0)),
+		Color = Color3.fromRGB(71, 85, 105),
+		Material = Enum.Material.Cobblestone,
 		Parent = world,
 	})
+	-- Círculo rúnico lilás brilhante sobre o pedestal
+	createPart({
+		Name = "RunicRing",
+		Size = Vector3.new(0.16, 7.2, 7.2),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(0, 1.04, 0))
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(168, 85, 247),
+		Material = Enum.Material.Neon,
+		Transparency = 0.25,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = anvilStand,
+	})
+	-- Bigorna esculpida em 3 peças reais (base larga + cintura + mesa + chifre!)
+	createPart({
+		Name = "AnvilFoot",
+		Size = Vector3.new(4.4, 0.9, 2.8),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(0, 1.45, 0)),
+		Color = Color3.fromRGB(36, 44, 58),
+		Material = Enum.Material.Metal,
+		Parent = anvilStand,
+	})
+	createPart({
+		Name = "AnvilWaist",
+		Size = Vector3.new(2.4, 1.3, 1.7),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(0, 2.5, 0)),
+		Color = Color3.fromRGB(48, 58, 76),
+		Material = Enum.Material.Metal,
+		Parent = anvilStand,
+	})
+	createPart({
+		Name = "AnvilFace",
+		Size = Vector3.new(4.8, 1.15, 2.5),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(-0.3, 3.6, 0)),
+		Color = Color3.fromRGB(58, 70, 92),
+		Material = Enum.Material.Metal,
+		Parent = anvilStand,
+	})
+	createWedge({
+		Name = "AnvilHorn",
+		Size = Vector3.new(1.8, 1.1, 2.4),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(3.2, 3.6, 0))
+			* CFrame.Angles(0, math.rad(-90), math.rad(180)),
+		Color = Color3.fromRGB(58, 70, 92),
+		Material = Enum.Material.Metal,
+		Parent = anvilStand,
+	})
+	-- Martelo Rúnico apoiado na bigorna
+	createPart({
+		Name = "HammerHandle",
+		Size = Vector3.new(0.28, 2.4, 0.28),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(-1.0, 4.4, 0.3))
+			* CFrame.Angles(0, math.rad(18), math.rad(68)),
+		Color = Color3.fromRGB(118, 74, 40),
+		Material = Enum.Material.WoodPlanks,
+		CanCollide = false,
+		Parent = anvilStand,
+	})
+	createPart({
+		Name = "HammerHead",
+		Size = Vector3.new(0.9, 0.75, 1.4),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(0.1, 4.75, 0.3))
+			* CFrame.Angles(0, math.rad(18), math.rad(-12)),
+		Color = Color3.fromRGB(192, 132, 252),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = anvilStand,
+	})
+	-- Braseiro Arcano lateral com cristais + partículas místicas subindo
+	local brazier = createPart({
+		Name = "ArcaneBrazier",
+		Size = Vector3.new(2.2, 2.2, 2.2),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(-4.8, 1.4, 2.6)),
+		Color = Color3.fromRGB(30, 41, 59),
+		Material = Enum.Material.Metal,
+		Parent = anvilStand,
+	})
+	local arcaneFlame = createPart({
+		Name = "ArcaneCrystalFlame",
+		Size = Vector3.new(1.4, 2.0, 1.4),
+		CFrame = CFrame.new(anvilBasePos + Vector3.new(-4.8, 3.0, 2.6))
+			* CFrame.Angles(math.rad(12), math.rad(25), 0),
+		Color = Color3.fromRGB(192, 132, 252),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = brazier,
+	})
+	local anvilLight = Instance.new("PointLight")
+	anvilLight.Color = Color3.fromRGB(192, 132, 252)
+	anvilLight.Range = 20
+	anvilLight.Brightness = 1.15
+	anvilLight.Parent = arcaneFlame
+
+	local arcaneSparks = Instance.new("ParticleEmitter")
+	arcaneSparks.Color =
+		ColorSequence.new(Color3.fromRGB(192, 132, 252), Color3.fromRGB(56, 189, 248))
+	arcaneSparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	arcaneSparks.Lifetime = NumberRange.new(1.0, 1.8)
+	arcaneSparks.Speed = NumberRange.new(2, 4.5)
+	arcaneSparks.Rate = 10
+	arcaneSparks.Parent = arcaneFlame
+
 	addWorldSign(
 		anvilStand,
 		"✨ BIGORNA DE ENCANTAMENTO",
 		Color3.fromRGB(192, 132, 252),
-		Vector2.new(10, 1.9),
-		5.5,
+		Vector2.new(10.5, 1.9),
+		6.8,
 		55
 	)
 	local enchantPrompt = Instance.new("ProximityPrompt")
 	enchantPrompt.Name = "QuickEnchantPrompt"
 	enchantPrompt.ActionText = `Encantar Sonda ({RodsConfig.EnchantRollCost} Moedas)`
 	enchantPrompt.ObjectText = "Forja Arcana"
-	enchantPrompt.MaxActivationDistance = 10
+	enchantPrompt.MaxActivationDistance = 12
 	enchantPrompt.HoldDuration = 0.2
 	enchantPrompt.Parent = anvilStand
 
 	-- =========================================================================
-	-- MARINA LESTE EXCLUSIVA DAS GALERIAS (Balsas ancoradas longe da rota Sul!)
+	-- MARINA LESTE EXCLUSIVA DAS GALERIAS (Pórtico Iluminado + Postes + Balsas!)
 	-- =========================================================================
 	createPart({
 		Name = "MarinaBoardwalk",
@@ -1538,6 +1778,60 @@ local function buildMonumentalWorld(): ()
 		Material = Enum.Material.WoodPlanks,
 		Parent = b1,
 	})
+
+	-- Pórtico de entrada autoexplicativo da Marina das Galerias (X = 44, Z = 13..23)
+	for _, az in ipairs({ 13, 23 }) do
+		createPart({
+			Name = "MarinaArchPost",
+			Size = Vector3.new(1.2, 12.5, 1.2),
+			CFrame = CFrame.new(44, 9.8, az),
+			Color = Color3.fromRGB(92, 58, 34),
+			Material = Enum.Material.WoodPlanks,
+			Parent = b1,
+		})
+	end
+	local archBeam = createPart({
+		Name = "MarinaArchBeam",
+		Size = Vector3.new(1.5, 1.6, 13.0),
+		CFrame = CFrame.new(44, 15.8, 18),
+		Color = Color3.fromRGB(92, 58, 34),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b1,
+	})
+	addWorldSign(
+		archBeam,
+		"🏛️ MARINA DAS GALERIAS\nExponha Relíquias · Ganhe 💰 Passivos!",
+		Color3.fromRGB(125, 211, 252),
+		Vector2.new(14, 3.2),
+		3.0,
+		85
+	)
+
+	-- Postes de luz quente ao longo da passarela da Marina (bonito de dia e de noite!)
+	for _, mx in ipairs({ 60, 90, 120, 150, 180 }) do
+		createPart({
+			Name = `MarinaLampPost_{mx}`,
+			Size = Vector3.new(0.55, 7.6, 0.55),
+			CFrame = CFrame.new(mx, 7.8, 13.6),
+			Color = Color3.fromRGB(38, 48, 64),
+			Material = Enum.Material.Metal,
+			Parent = b1,
+		})
+		local mBulb = createPart({
+			Name = `MarinaLampBulb_{mx}`,
+			Size = Vector3.new(0.95, 1.1, 0.95),
+			CFrame = CFrame.new(mx, 11.8, 13.6),
+			Color = Color3.fromRGB(255, 222, 150),
+			Material = Enum.Material.Glass,
+			CanCollide = false,
+			Parent = b1,
+		})
+		local mLight = Instance.new("PointLight")
+		mLight.Color = Color3.fromRGB(255, 214, 140)
+		mLight.Range = 22
+		mLight.Brightness = 0.85
+		mLight.Parent = mBulb
+	end
 
 	local raftsFolder = Instance.new("Folder")
 	raftsFolder.Name = "GalleryRafts"
