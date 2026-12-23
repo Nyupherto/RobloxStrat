@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -167,6 +168,39 @@ function GalleryVisualController.Init(): ()
 	-- Sem dependências síncronas
 end
 
+local function highlightLocalPlayerRaft(raftIndex: number, isOwner: boolean): ()
+	local world = workspace:FindFirstChild("AbyssalWorld")
+	local rafts = if world then world:FindFirstChild("GalleryRafts") else nil
+	local raft = if rafts then rafts:FindFirstChild(`Raft_{raftIndex}`) else nil
+	local deck = if raft then raft:FindFirstChild("Deck") else nil
+	if not deck or not deck:IsA("BasePart") then
+		return
+	end
+
+	local existingGlow = deck:FindFirstChild("OwnerRaftHighlight")
+	if isOwner then
+		if not existingGlow then
+			local hl = Instance.new("SelectionBox")
+			hl.Name = "OwnerRaftHighlight"
+			hl.Adornee = deck
+			hl.Color3 = Color3.fromRGB(250, 204, 21)
+			hl.LineThickness = 0.08
+			hl.SurfaceTransparency = 0.92
+			hl.SurfaceColor3 = Color3.fromRGB(250, 204, 21)
+			hl.Parent = deck
+		end
+		local signGui = deck:FindFirstChild("SignGui")
+		local title = if signGui then signGui:FindFirstChild("Title") else nil
+		if title and title:IsA("TextLabel") then
+			title.Text = "🏛️ SUA GALERIA · Exponha Relíquias!"
+			title.TextColor3 = Color3.fromRGB(253, 224, 71)
+			title.Visible = true
+		end
+	elseif existingGlow then
+		existingGlow:Destroy()
+	end
+end
+
 function GalleryVisualController.Start(): ()
 	Remotes.Get("GallerySync").OnClientEvent:Connect(function(payload: any)
 		if type(payload) ~= "table" or type(payload.RaftIndex) ~= "number" then
@@ -174,6 +208,10 @@ function GalleryVisualController.Start(): ()
 		end
 		local raftIndex = payload.RaftIndex
 		local slots = payload.Slots or {}
+
+		local isLocalOwner = type(payload.OwnerUserId) == "number"
+			and payload.OwnerUserId == Players.LocalPlayer.UserId
+		highlightLocalPlayerRaft(raftIndex, isLocalOwner)
 
 		for slot = 1, 12 do
 			local slotId = tostring(slot)

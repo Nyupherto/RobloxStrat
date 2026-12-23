@@ -170,9 +170,9 @@ local function setupCinematicLighting(): ()
 
 	if not Lighting:FindFirstChildOfClass("BloomEffect") then
 		local bloom = Instance.new("BloomEffect")
-		bloom.Intensity = 0.35
-		bloom.Size = 20
-		bloom.Threshold = 1.2
+		bloom.Intensity = 0.28
+		bloom.Size = 18
+		bloom.Threshold = 1.4
 		bloom.Parent = Lighting
 	end
 
@@ -1426,12 +1426,47 @@ local function buildMonumentalWorld(): ()
 		Material = Enum.Material.WoodPlanks,
 		Parent = b1,
 	})
+	-- Rosa dos Ventos artesanal em Arenito + Latão Náutico na Praça do Cais!
+	createPart({
+		Name = "CompassPlazaRim",
+		Size = Vector3.new(0.42, 18.6, 18.6),
+		CFrame = CFrame.new(0, 4.08, 12) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(196, 148, 62),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
 	createPart({
 		Name = "CompassPlaza",
-		Size = Vector3.new(0.4, 18, 18),
-		CFrame = CFrame.new(0, 4.1, 12) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(226, 232, 240),
-		Material = Enum.Material.Marble,
+		Size = Vector3.new(0.46, 16.8, 16.8),
+		CFrame = CFrame.new(0, 4.10, 12) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(218, 198, 162),
+		Material = Enum.Material.Sandstone,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+	for _, angDeg in ipairs({ 0, 90, 45, 135 }) do
+		local isCardinal = angDeg == 0 or angDeg == 90
+		createPart({
+			Name = `CompassNeedle_{angDeg}`,
+			Size = Vector3.new(
+				if isCardinal then 14.2 else 10.0,
+				0.08,
+				if isCardinal then 1.3 else 0.7
+			),
+			CFrame = CFrame.new(0, 4.35, 12) * CFrame.Angles(0, math.rad(angDeg), 0),
+			Color = if isCardinal then Color3.fromRGB(168, 118, 42) else Color3.fromRGB(48, 86, 98),
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			Parent = b1,
+		})
+	end
+	createPart({
+		Name = "CompassMedallion",
+		Size = Vector3.new(0.54, 3.6, 3.6),
+		CFrame = CFrame.new(0, 4.14, 12) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(232, 184, 72),
+		Material = Enum.Material.Metal,
 		Shape = Enum.PartType.Cylinder,
 		Parent = b1,
 	})
@@ -1766,6 +1801,98 @@ local function buildMonumentalWorld(): ()
 	enchantPrompt.MaxActivationDistance = 12
 	enchantPrompt.HoldDuration = 0.2
 	enchantPrompt.Parent = anvilStand
+
+	-- =========================================================================
+	-- PLACA 3D NÁUTICA "NEXT UPDATE! Notify Here!" (Retenção D7/D30 + SurfaceGui)
+	-- =========================================================================
+	local boardCF = CFrame.new(20, 4.1, 18) * CFrame.Angles(0, math.rad(-32), 0)
+	for _, bx in ipairs({ -4.5, 4.5 }) do
+		createPart({
+			Name = "UpdateBoardPost",
+			Size = Vector3.new(0.75, 7.8, 0.75),
+			CFrame = boardCF * CFrame.new(bx, 3.9, 0),
+			Color = Color3.fromRGB(78, 48, 26),
+			Material = Enum.Material.WoodPlanks,
+			Parent = b1,
+		})
+	end
+	local updateBoard = createPart({
+		Name = "UpdateNotifyBoard",
+		Size = Vector3.new(9.6, 5.2, 0.7),
+		CFrame = boardCF * CFrame.new(0, 5.6, 0),
+		Color = Color3.fromRGB(58, 38, 24),
+		Material = Enum.Material.WoodPlanks,
+		Parent = world,
+	})
+	createPart({
+		Name = "UpdateBoardBrassFrame",
+		Size = Vector3.new(10.1, 5.7, 0.45),
+		CFrame = boardCF * CFrame.new(0, 5.6, 0.04),
+		Color = Color3.fromRGB(224, 178, 84),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Parent = updateBoard,
+	})
+	-- Pintura frontal diretamente na placa de madeira via SurfaceGui (legível de longe e de perto!)
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local sGui = Instance.new("SurfaceGui")
+		sGui.Name = `BoardFace_{face.Name}`
+		sGui.Face = face
+		sGui.CanvasSize = Vector2.new(640, 340)
+		sGui.LightInfluence = 0.25
+		sGui.Parent = updateBoard
+
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(21, 52, 62)
+		bg.BorderSizePixel = 0
+		bg.Parent = sGui
+
+		local headline = Instance.new("TextLabel")
+		headline.Size = UDim2.new(1, -40, 0, 96)
+		headline.Position = UDim2.fromOffset(20, 26)
+		headline.BackgroundTransparency = 1
+		headline.Font = Enum.Font.FredokaOne
+		headline.TextScaled = true
+		headline.TextColor3 = Color3.fromRGB(253, 224, 71)
+		headline.Text = "🔔 PRÓXIMO UPDATE!"
+		headline.Parent = bg
+		local hStroke = Instance.new("UIStroke")
+		hStroke.Color = Color3.fromRGB(20, 12, 8)
+		hStroke.Thickness = 5
+		hStroke.Parent = headline
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Size = UDim2.new(1, -48, 0, 108)
+		subLbl.Position = UDim2.fromOffset(24, 126)
+		subLbl.BackgroundTransparency = 1
+		subLbl.Font = Enum.Font.GothamBold
+		subLbl.TextWrapped = true
+		subLbl.TextScaled = true
+		subLbl.TextColor3 = Color3.fromRGB(255, 249, 236)
+		subLbl.Text = "Novos Mares, Barcos Épicos\ne Relíquias Secretas toda semana!"
+		subLbl.Parent = bg
+
+		local ctaPill = Instance.new("TextLabel")
+		ctaPill.Size = UDim2.new(0.76, 0, 0, 66)
+		ctaPill.Position = UDim2.new(0.12, 0, 1, -86)
+		ctaPill.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
+		ctaPill.Font = Enum.Font.FredokaOne
+		ctaPill.TextScaled = true
+		ctaPill.TextColor3 = Color3.fromRGB(255, 249, 236)
+		ctaPill.Text = "Aproxime-se [E] · ATIVAR AVISO"
+		ctaPill.Parent = bg
+		local cCorner = Instance.new("UICorner")
+		cCorner.CornerRadius = UDim.new(0, 18)
+		cCorner.Parent = ctaPill
+	end
+	local notifyPrompt = Instance.new("ProximityPrompt")
+	notifyPrompt.Name = "NotifyUpdatePrompt"
+	notifyPrompt.ObjectText = "Atualização Semanal"
+	notifyPrompt.ActionText = "🔔 Ativar Notificação do Roblox"
+	notifyPrompt.MaxActivationDistance = 12
+	notifyPrompt.HoldDuration = 0
+	notifyPrompt.Parent = updateBoard
 
 	-- =========================================================================
 	-- MARINA LESTE EXCLUSIVA DAS GALERIAS (Pórtico Iluminado + Postes + Balsas!)

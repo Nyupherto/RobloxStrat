@@ -3,7 +3,14 @@
 export type RelicOrigin = "Gameplay" | "Paid"
 export type CurrencyKind = "Coins" | "Pearls"
 export type BroadcastCategory = "MythicCatch" | "GlobalWeather" | "ServerBoost" | "System"
-export type FeedbackKind = "Cast" | "CatchCommon" | "CatchRare" | "CatchMythic" | "Purchase" | "Error"
+export type FeedbackKind =
+	"Cast"
+	| "CatchCommon"
+	| "CatchRare"
+	| "CatchMythic"
+	| "Purchase"
+	| "CargoTransfer"
+	| "Error"
 
 export type RelicInstance = {
 	Guid: string,
@@ -82,6 +89,7 @@ export type PlayerProfile = {
 	},
 	Progression: {
 		UnlockedZones: { [string]: boolean },
+		UnlockedSkills: { [string]: boolean },
 		Level: number,
 		XP: number,
 		TutorialStep: number,

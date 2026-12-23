@@ -75,6 +75,9 @@ function DeviceController.GetUiScale(): number
 end
 
 function DeviceController.ApplyResponsiveScale(container: Instance): UIScale
+	if container:IsA("ScreenGui") then
+		container.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	end
 	local existing = container:FindFirstChildOfClass("UIScale")
 	local scaleObj = existing or Instance.new("UIScale")
 	scaleObj.Scale = currentScale

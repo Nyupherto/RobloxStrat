@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local WeatherConfig = require(ReplicatedStorage.Shared.Config.WeatherConfig)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
 local DeviceController = require(script.Parent.DeviceController)
 
 type WeatherState = Types.WeatherState
@@ -29,32 +30,25 @@ local function buildWeatherBanner(): ()
 
 	local pill = Instance.new("Frame")
 	pill.Name = "WeatherPill"
-	pill.Size = UDim2.fromOffset(300, 32)
-	pill.Position = UDim2.new(0.5, -150, 0, 8)
-	pill.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	pill.BackgroundTransparency = 0.16
+	pill.Size = UDim2.fromOffset(296, 34)
+	pill.Position = UDim2.new(0.5, -148, 0, 8)
+	pill.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	pill.BackgroundTransparency = 0.08
 	pill.Parent = screenGui
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = pill
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(56, 189, 248)
-	stroke.Transparency = 0.4
-	stroke.Thickness = 1.4
-	stroke.Parent = pill
-	bannerStroke = stroke
+	UITheme.ApplyGlossyFrame(pill, 17, UITheme.Colors.BorderBrass, 2.0)
+	bannerStroke = pill:FindFirstChildOfClass("UIStroke")
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, -16, 1, 0)
 	label.Position = UDim2.fromOffset(8, 0)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 13
-	label.TextColor3 = Color3.fromRGB(224, 242, 254)
-	label.Text = "Mar Calmo  ·  1.00x Sorte"
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 14
+	label.TextColor3 = UITheme.Colors.White
+	label.Text = "☀️ Mar Calmo  ·  1.00x Sorte"
 	label.Parent = pill
+	UITheme.ApplyTextStroke(label, 1.5)
 	bannerLabel = label
 end
 

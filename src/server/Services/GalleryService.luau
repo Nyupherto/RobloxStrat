@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RateLimiter = require(ReplicatedStorage.Shared.Net.RateLimiter)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local SkillTreeConfig = require(ReplicatedStorage.Shared.Config.SkillTreeConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 local DataService = require(script.Parent.DataService)
 
@@ -66,6 +67,7 @@ local function buildSyncPayloadForPlayer(owner: Player): { [string]: any }?
 
 	return {
 		RaftIndex = raftIndex,
+		OwnerUserId = owner.UserId,
 		OwnerName = owner.DisplayName,
 		Slots = slots,
 	}
@@ -130,7 +132,10 @@ local function accumulateIncome(player: Player): ()
 
 	data.Gallery.LastIncomeTick = now
 	if totalPerSec > 0 then
-		data.Gallery.UnclaimedIncome += math.floor(totalPerSec * elapsed)
+		local bonuses = SkillTreeConfig.ComputeBonuses(data.Progression.UnlockedSkills)
+		data.Gallery.UnclaimedIncome += math.floor(
+			totalPerSec * elapsed * (1 + bonuses.GalleryIncomeMult)
+		)
 		DataService.SyncSection(player, "Gallery")
 	end
 end

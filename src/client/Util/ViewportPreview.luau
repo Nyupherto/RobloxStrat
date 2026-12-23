@@ -15,10 +15,10 @@ local function createViewportShell(
 	local vp = Instance.new("ViewportFrame")
 	vp.Size = size
 	vp.Position = pos
-	vp.BackgroundColor3 = Color3.fromRGB(9, 14, 26)
-	vp.BackgroundTransparency = 0.08
-	vp.Ambient = Color3.fromRGB(160, 175, 200)
-	vp.LightColor = Color3.fromRGB(255, 250, 240)
+	vp.BackgroundColor3 = Color3.fromRGB(14, 36, 44)
+	vp.BackgroundTransparency = 0.06
+	vp.Ambient = Color3.fromRGB(175, 190, 205)
+	vp.LightColor = Color3.fromRGB(255, 248, 232)
 	vp.LightDirection = Vector3.new(-1, -1.2, -1)
 	vp.Parent = parent
 
@@ -27,9 +27,9 @@ local function createViewportShell(
 	corner.Parent = vp
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = if borderHex then Color3.fromHex(borderHex) else Color3.fromRGB(51, 65, 85)
-	stroke.Transparency = 0.25
-	stroke.Thickness = 1.5
+	stroke.Color = if borderHex then Color3.fromHex(borderHex) else Color3.fromRGB(142, 108, 62)
+	stroke.Transparency = 0.2
+	stroke.Thickness = 1.6
 	stroke.Parent = vp
 
 	return vp
@@ -74,10 +74,10 @@ function ViewportPreview.CreateRelicIcon(
 	if template and template:IsA("Model") then
 		local clone = template:Clone()
 		if isSilhouette then
-			vp.ImageColor3 = Color3.fromRGB(15, 23, 42)
+			vp.ImageColor3 = Color3.fromRGB(16, 36, 44)
 			for _, d in ipairs(clone:GetDescendants()) do
 				if d:IsA("BasePart") then
-					d.Color = Color3.fromRGB(18, 26, 42)
+					d.Color = Color3.fromRGB(18, 42, 52)
 					d.Material = Enum.Material.SmoothPlastic
 				end
 			end

@@ -1,10 +1,13 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
+local DeviceController = require(script.Parent.DeviceController)
 
 type AreaEventState = Types.AreaEventState
 
@@ -20,6 +23,63 @@ type HotspotVisual = {
 local AreaEventVisualController = {}
 
 local activeVisuals: { HotspotVisual } = {}
+local hudEventTitle: TextLabel? = nil
+local hudEventBarFill: Frame? = nil
+local hudEventCard: Frame? = nil
+
+local function buildEventTimerHud(): ()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "AreaEventTimerUI"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+	gui.Parent = playerGui
+	DeviceController.ApplyResponsiveScale(gui)
+
+	local isTouch = DeviceController.IsTouchDevice()
+	local card = Instance.new("Frame")
+	card.Name = "EventCountdownCard"
+	card.Size = UDim2.fromOffset(204, 48)
+	card.AnchorPoint = Vector2.new(1, if isTouch then 0 else 1)
+	-- Em celulares fica no topo-direito (100% longe do botão de Pulo!); no Desktop no canto inferior direito!
+	card.Position = if isTouch then UDim2.new(1, -12, 0, 10) else UDim2.new(1, -14, 1, -16)
+	card.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	card.BackgroundTransparency = 0.08
+	card.Parent = gui
+	UITheme.ApplyGlossyFrame(card, 12, UITheme.Colors.GoldTop, 2.2)
+	hudEventCard = card
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -16, 0, 22)
+	title.Position = UDim2.fromOffset(8, 4)
+	title.BackgroundTransparency = 1
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Font = Enum.Font.FredokaOne
+	title.TextSize = 13
+	title.TextColor3 = UITheme.Colors.GoldTop
+	title.Text = "⚡ Evento Raro Ativo!"
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+	title.Parent = card
+	UITheme.ApplyTextStroke(title, 1.5)
+	hudEventTitle = title
+
+	local barBg = Instance.new("Frame")
+	barBg.Size = UDim2.new(1, -16, 0, 10)
+	barBg.Position = UDim2.fromOffset(8, 30)
+	barBg.BackgroundColor3 = UITheme.Colors.SurfaceDeep
+	barBg.Parent = card
+	UITheme.ApplyGlossyFrame(barBg, 6, UITheme.Colors.BorderInk, 1.4)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0.65, 1)
+	fill.BackgroundColor3 = UITheme.Colors.White
+	fill.Parent = barBg
+	UITheme.ApplyGradient(fill, UITheme.Colors.GoldTop, UITheme.Colors.PinkTop, 0)
+	local fCorner = Instance.new("UICorner")
+	fCorner.CornerRadius = UDim.new(0, 6)
+	fCorner.Parent = fill
+	hudEventBarFill = fill
+end
 
 local function clearVisuals(): ()
 	for _, v in ipairs(activeVisuals) do
@@ -81,17 +141,15 @@ local function createHotspotVisual(ev: AreaEventState): HotspotVisual
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	lbl.BackgroundTransparency = 0.2
-	lbl.Font = Enum.Font.GothamBold
+	lbl.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	lbl.BackgroundTransparency = 0.14
+	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
 	lbl.TextColor3 = col
 	lbl.Text = `⚡ {ev.Name}\n{string.format("%.1fx", ev.LuckMultiplier)} Sorte`
 	lbl.Parent = bb
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.25, 0)
-	corner.Parent = lbl
+	UITheme.ApplyTextStroke(lbl, 1.8)
+	UITheme.ApplyGlossyFrame(lbl, 10, col, 2.2)
 
 	-- 4 pontos cintilantes de tesouros raros orbitando na superfície da água dentro do evento
 	local glints: { BasePart } = {}
@@ -126,6 +184,8 @@ function AreaEventVisualController.Init(): ()
 end
 
 function AreaEventVisualController.Start(): ()
+	buildEventTimerHud()
+
 	Remotes.Get("AreaEventUpdate").OnClientEvent:Connect(function(events: { AreaEventState })
 		if type(events) ~= "table" then
 			return
@@ -160,14 +220,35 @@ function AreaEventVisualController.Start(): ()
 		while true do
 			task.wait(1)
 			local now = os.time()
+			local bestRem = 0
+			local bestName = ""
 			for _, v in ipairs(activeVisuals) do
 				local rem = math.max(0, v.State.EndsAt - now)
+				if rem > bestRem then
+					bestRem = rem
+					bestName = v.State.Name
+				end
 				v.TimerLabel.Text = string.format(
 					"⚡ %s\n🌟 Itens Raros · %02d:%02d",
 					v.State.Name,
 					math.floor(rem / 60),
 					rem % 60
 				)
+			end
+			if hudEventCard and hudEventTitle and hudEventBarFill then
+				if bestRem > 0 then
+					hudEventCard.Visible = true
+					hudEventTitle.Text = string.format(
+						"⚡ %s · %02d:%02d",
+						bestName,
+						math.floor(bestRem / 60),
+						bestRem % 60
+					)
+					hudEventBarFill.Size = UDim2.fromScale(math.clamp(bestRem / 480, 0.06, 1), 1)
+				else
+					hudEventTitle.Text = "⚡ Novo Evento em breve..."
+					hudEventBarFill.Size = UDim2.fromScale(0.15, 1)
+				end
 			end
 		end
 	end)

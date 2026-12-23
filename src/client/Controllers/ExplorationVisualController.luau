@@ -1,5 +1,6 @@
 --!strict
 
+local ExperienceNotificationService = game:GetService("ExperienceNotificationService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local AudioController = require(script.Parent.AudioController)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
@@ -148,63 +150,57 @@ local function buildExplorationOverlay(): ()
 	DeviceController.ApplyResponsiveScale(screenGui)
 
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.fromOffset(390, 58)
+	frame.Size = UDim2.fromOffset(390, 62)
 	frame.Position = UDim2.new(0.5, -195, 0, 96)
-	frame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	frame.BackgroundTransparency = 0.12
 	frame.Visible = false
+	frame.ZIndex = 4
 	frame.Parent = screenGui
+	UITheme.ApplyNauticalPanelTexture(frame, 14)
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 14)
-	corner.Parent = frame
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Name = "AccentStroke"
-	stroke.Color = Color3.fromRGB(56, 189, 248)
-	stroke.Thickness = 1.6
-	stroke.Transparency = 0.25
-	stroke.Parent = frame
+	local stroke = frame:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Name = "AccentStroke"
+	end
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, -20, 0, 28)
 	title.Position = UDim2.fromOffset(10, 6)
 	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 16
-	title.TextColor3 = Color3.fromRGB(248, 250, 252)
+	title.Font = Enum.Font.FredokaOne
+	title.TextSize = 17
+	title.TextColor3 = UITheme.Colors.White
+	title.ZIndex = 6
 	title.Parent = frame
+	UITheme.ApplyTextStroke(title, 1.6)
 
 	local sub = Instance.new("TextLabel")
 	sub.Size = UDim2.new(1, -20, 0, 20)
-	sub.Position = UDim2.fromOffset(10, 32)
+	sub.Position = UDim2.fromOffset(10, 34)
 	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.GothamMedium
+	sub.Font = Enum.Font.GothamBold
 	sub.TextSize = 12
-	sub.TextColor3 = Color3.fromRGB(148, 163, 184)
+	sub.TextColor3 = UITheme.Colors.Muted
+	sub.ZIndex = 6
 	sub.Parent = frame
 
-	-- Botão ergonômico de Corrida (Mobile + PC) ao lado do botão Lançar Sonda
+	-- Botão ergonômico Náutico Glossy de Corrida (Mobile + PC, longe do botão de Pulo!)
+	local isTouch = DeviceController.IsTouchDevice()
 	local sBtn = Instance.new("TextButton")
 	sBtn.Name = "SprintButton"
-	sBtn.Size = UDim2.fromOffset(88, 44)
-	sBtn.Position = UDim2.new(0.5, 118, 1, -71)
-	sBtn.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	sBtn.BackgroundTransparency = 0.14
-	sBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
-	sBtn.Font = Enum.Font.GothamBold
-	sBtn.TextSize = 13
+	sBtn.Size = if isTouch then UDim2.fromOffset(78, 42) else UDim2.fromOffset(92, 46)
+	sBtn.Position = if isTouch then UDim2.new(0.5, 92, 1, -66) else UDim2.new(0.5, 118, 1, -72)
+	sBtn.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	sBtn.BackgroundTransparency = 0.08
+	sBtn.TextColor3 = UITheme.Colors.White
+	sBtn.Font = Enum.Font.FredokaOne
+	sBtn.TextSize = if isTouch then 12 else 14
 	sBtn.Text = "🏃 Correr"
 	sBtn.Parent = screenGui
+	UITheme.ApplyGlossyFrame(sBtn, 21, UITheme.Colors.BorderBrass, 2.2)
+	UITheme.ApplyTextStroke(sBtn, 1.5)
+	UITheme.AttachSpring(sBtn, true)
 
-	local sCorner = Instance.new("UICorner")
-	sCorner.CornerRadius = UDim.new(1, 0)
-	sCorner.Parent = sBtn
-
-	local sStroke = Instance.new("UIStroke")
-	sStroke.Color = Color3.fromRGB(71, 85, 105)
-	sStroke.Thickness = 1.5
-	sStroke.Parent = sBtn
+	local sStroke = sBtn:FindFirstChildOfClass("UIStroke") :: UIStroke
 
 	sBtn.Activated:Connect(function()
 		isSprinting = not isSprinting
@@ -373,22 +369,25 @@ function ExplorationVisualController.Start(): ()
 				end
 			end
 		end
+	end)
 
-		-- Prompt do Baú do Barco só aparece quando a CÂMERA está próxima (<= 24 studs) e o jogador NÃO está pilotando!
-		local boatsFolder = workspace:FindFirstChild("AbyssalBoats")
-		local camera = workspace.CurrentCamera
-		if boatsFolder and camera then
-			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-			local isDriving = humanoid ~= nil and humanoid.SeatPart ~= nil
-			local camPos = camera.CFrame.Position
-			for _, boatModel in ipairs(boatsFolder:GetChildren()) do
-				local chest = boatModel:FindFirstChild("BoatCargoChest")
-				local prompt = if chest then chest:FindFirstChild("BoatCargoPrompt") else nil
-				if chest and chest:IsA("BasePart") and prompt and prompt:IsA("ProximityPrompt") then
-					local camDist = (camPos - chest.Position).Magnitude
-					prompt.Enabled = (not isDriving) and (camDist <= 24)
-				end
-			end
+	-- Liga a placa 3D "NEXT UPDATE! Notify Here!" à API nativa ExperienceNotificationService do Roblox!
+	task.spawn(function()
+		task.wait(1.6)
+		local world = workspace:FindFirstChild("AbyssalWorld")
+		local board = if world then world:FindFirstChild("UpdateNotifyBoard") else nil
+		local prompt = if board then board:FindFirstChild("NotifyUpdatePrompt") else nil
+		if prompt and prompt:IsA("ProximityPrompt") then
+			prompt.Triggered:Connect(function()
+				pcall(function()
+					local ok, canPrompt = pcall(function()
+						return ExperienceNotificationService:CanPromptOptInAsync()
+					end)
+					if ok and canPrompt then
+						ExperienceNotificationService:PromptOptIn()
+					end
+				end)
+			end)
 		end
 	end)
 

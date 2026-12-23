@@ -1,9 +1,9 @@
 --!strict
 
 local GameConfig = table.freeze({
-	-- Substituir pelo ID numérico do Grupo Roblox criado no Dia 0
+	-- Micro-servidores (6 players): 60 FPS no mobile + comparação social positiva
 	GROUP_ID = 0,
-	TARGET_SERVER_SIZE = 12,
+	TARGET_SERVER_SIZE = 6,
 
 	-- Multiplicadores sociais e limites anti-exploit
 	FRIEND_BOOST_PER_FRIEND = 0.10,

@@ -137,6 +137,10 @@ function FeedbackController.PlayCue(kind: FeedbackKind, intensity: number?): ()
 		FeedbackController.PlaySound("Purchase", 1.1)
 		playPositiveGlow(Color3.fromRGB(74, 222, 128), 0.42, 4)
 		triggerHapticPulse(0.18, 0.08)
+	elseif kind == "CargoTransfer" then
+		FeedbackController.PlaySound("CargoTransfer", 1.05)
+		playPositiveGlow(Color3.fromRGB(250, 204, 21), 0.32, 3.2)
+		triggerHapticPulse(0.15, 0.07)
 	elseif kind == "Error" then
 		FeedbackController.PlaySound("Error", 0.9)
 		playErrorFlash()

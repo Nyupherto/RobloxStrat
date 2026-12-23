@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
 local ViewportPreview = require(script.Parent.Parent.Util.ViewportPreview)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
 
@@ -32,25 +33,13 @@ end
 local function makeButton(
 	parent: Instance,
 	text: string,
-	color: Color3,
+	topColor: Color3,
+	botColor: Color3,
 	size: UDim2,
 	pos: UDim2,
 	fn: () -> ()
 ): TextButton
-	local btn = Instance.new("TextButton")
-	btn.Size = size
-	btn.Position = pos
-	btn.BackgroundColor3 = color
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.Text = text
-	btn.Parent = parent
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 8)
-	c.Parent = btn
-	btn.Activated:Connect(fn)
-	return btn
+	return UITheme.MakeGlossyButton(parent, text, topColor, botColor, size, pos, fn, 12)
 end
 
 local function renderTradeUI(): ()
@@ -58,33 +47,35 @@ local function renderTradeUI(): ()
 		return
 	end
 	clearContent()
-	statusLabel.Text = lastTradeState.Status or "Central de Trocas"
+	statusLabel.Text = lastTradeState.Status or "🤝 Central de Trocas"
 
 	if lastTradeState.InviteFromUserId then
 		local inv = Instance.new("Frame")
 		inv.Size = UDim2.new(1, -8, 0, 54)
-		inv.BackgroundColor3 = Color3.fromRGB(30, 58, 138)
+		inv.BackgroundColor3 = UITheme.Colors.CardWarm
+		inv.ZIndex = 4
 		inv.Parent = contentScroll
-		local ic = Instance.new("UICorner")
-		ic.CornerRadius = UDim.new(0, 10)
-		ic.Parent = inv
+		UITheme.ApplyGlossyFrame(inv, 10, UITheme.Colors.GoldTop, 2.0)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.new(1, -110, 1, 0)
 		lbl.Position = UDim2.fromOffset(10, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 13
-		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextSize = 14
+		lbl.TextColor3 = UITheme.Colors.White
 		lbl.Text = `Convite de {lastTradeState.InviteFromName}!`
+		lbl.ZIndex = 5
 		lbl.Parent = inv
+		UITheme.ApplyTextStroke(lbl, 1.5)
 
 		local invUserId = lastTradeState.InviteFromUserId
 		makeButton(
 			inv,
 			"Aceitar",
-			Color3.fromRGB(22, 163, 74),
+			UITheme.Colors.EmeraldTop,
+			UITheme.Colors.EmeraldBot,
 			UDim2.fromOffset(92, 36),
 			UDim2.new(1, -100, 0.5, -18),
 			function()
@@ -98,27 +89,29 @@ local function renderTradeUI(): ()
 			if other ~= localPlayer then
 				local row = Instance.new("Frame")
 				row.Size = UDim2.new(1, -8, 0, 46)
-				row.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+				row.BackgroundColor3 = UITheme.Colors.CardDark
+				row.ZIndex = 4
 				row.Parent = contentScroll
-				local rc = Instance.new("UICorner")
-				rc.CornerRadius = UDim.new(0, 8)
-				rc.Parent = row
+				UITheme.ApplyGlossyFrame(row, 10, UITheme.Colors.BorderSubtle, 1.8)
 
 				local lbl = Instance.new("TextLabel")
 				lbl.Size = UDim2.new(1, -115, 1, 0)
 				lbl.Position = UDim2.fromOffset(10, 0)
 				lbl.BackgroundTransparency = 1
 				lbl.TextXAlignment = Enum.TextXAlignment.Left
-				lbl.Font = Enum.Font.GothamBold
-				lbl.TextSize = 13
-				lbl.TextColor3 = Color3.fromRGB(241, 245, 249)
+				lbl.Font = Enum.Font.FredokaOne
+				lbl.TextSize = 14
+				lbl.TextColor3 = UITheme.Colors.White
 				lbl.Text = other.DisplayName
+				lbl.ZIndex = 5
 				lbl.Parent = row
+				UITheme.ApplyTextStroke(lbl, 1.4)
 
 				makeButton(
 					row,
 					"Convidar",
-					Color3.fromRGB(14, 165, 233),
+					UITheme.Colors.CyanTop,
+					UITheme.Colors.CyanBot,
 					UDim2.fromOffset(96, 32),
 					UDim2.new(1, -104, 0.5, -16),
 					function()
@@ -134,12 +127,14 @@ local function renderTradeUI(): ()
 	local controls = Instance.new("Frame")
 	controls.Size = UDim2.new(1, -8, 0, 46)
 	controls.BackgroundTransparency = 1
+	controls.ZIndex = 4
 	controls.Parent = contentScroll
 
 	makeButton(
 		controls,
 		if lastTradeState.MyReady then "✓ Pronto (Desmarcar)" else "Confirmar Oferta",
-		if lastTradeState.MyReady then Color3.fromRGB(22, 163, 74) else Color3.fromRGB(99, 102, 241),
+		if lastTradeState.MyReady then UITheme.Colors.EmeraldTop else UITheme.Colors.CyanTop,
+		if lastTradeState.MyReady then UITheme.Colors.EmeraldBot else UITheme.Colors.CyanBot,
 		UDim2.new(0.55, -6, 0, 38),
 		UDim2.fromOffset(0, 4),
 		function()
@@ -149,7 +144,8 @@ local function renderTradeUI(): ()
 	makeButton(
 		controls,
 		"Cancelar Troca",
-		Color3.fromRGB(220, 38, 38),
+		UITheme.Colors.DangerTop,
+		UITheme.Colors.DangerBot,
 		UDim2.new(0.45, -6, 0, 38),
 		UDim2.new(0.55, 6, 0, 4),
 		function()
@@ -174,12 +170,16 @@ local function renderTradeUI(): ()
 			local row = Instance.new("Frame")
 			row.Size = UDim2.new(1, -8, 0, 56)
 			row.BackgroundColor3 = if offeredSet[guid]
-				then Color3.fromRGB(30, 58, 138)
-				else Color3.fromRGB(19, 29, 49)
+				then UITheme.Colors.CardWarm
+				else UITheme.Colors.CardDark
+			row.ZIndex = 4
 			row.Parent = contentScroll
-			local rc = Instance.new("UICorner")
-			rc.CornerRadius = UDim.new(0, 10)
-			rc.Parent = row
+			UITheme.ApplyGlossyFrame(
+				row,
+				10,
+				if offeredSet[guid] then UITheme.Colors.GoldTop else UITheme.Colors.BorderSubtle,
+				1.8
+			)
 
 			ViewportPreview.CreateRelicIcon(
 				row,
@@ -196,18 +196,19 @@ local function renderTradeUI(): ()
 			lbl.Position = UDim2.fromOffset(56, 0)
 			lbl.BackgroundTransparency = 1
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
-			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 12
+			lbl.Font = Enum.Font.FredokaOne
+			lbl.TextSize = 13
 			lbl.TextColor3 = Color3.fromHex(rarityHex)
 			lbl.Text = `{def.Name} ({string.format("%.1fkg", relic.WeightKg)})`
+			lbl.ZIndex = 5
 			lbl.Parent = row
+			UITheme.ApplyTextStroke(lbl, 1.4)
 
 			makeButton(
 				row,
 				if offeredSet[guid] then "Remover" else "Oferecer",
-				if offeredSet[guid]
-					then Color3.fromRGB(217, 119, 6)
-					else Color3.fromRGB(22, 163, 74),
+				if offeredSet[guid] then UITheme.Colors.GoldTop else UITheme.Colors.EmeraldTop,
+				if offeredSet[guid] then UITheme.Colors.GoldBot else UITheme.Colors.EmeraldBot,
 				UDim2.fromOffset(90, 32),
 				UDim2.new(1, -98, 0.5, -16),
 				function()
@@ -242,36 +243,32 @@ function TradeController.Start(): ()
 	DeviceController.ApplyResponsiveScale(screenGui)
 
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.fromOffset(420, 350)
-	frame.Position = UDim2.new(0.5, -210, 0.5, -175)
-	frame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 	frame.Visible = false
+	frame.ZIndex = 2
 	frame.Parent = screenGui
-	local fc = Instance.new("UICorner")
-	fc.CornerRadius = UDim.new(0, 14)
-	fc.Parent = frame
-	local fs = Instance.new("UIStroke")
-	fs.Color = Color3.fromRGB(245, 158, 11)
-	fs.Thickness = 2
-	fs.Parent = frame
+	UITheme.ApplyResponsiveModal(frame, 440, 360)
+	UITheme.ApplyNauticalPanelTexture(frame, 18)
 	tradeFrame = frame
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -54, 0, 38)
-	lbl.Position = UDim2.fromOffset(14, 6)
+	lbl.Position = UDim2.fromOffset(16, 6)
 	lbl.BackgroundTransparency = 1
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 14
-	lbl.TextColor3 = Color3.fromRGB(250, 204, 21)
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextSize = 16
+	lbl.TextColor3 = UITheme.Colors.GoldTop
 	lbl.Text = "🤝 Central de Trocas"
+	lbl.ZIndex = 4
 	lbl.Parent = frame
+	UITheme.ApplyTextStroke(lbl, 1.8)
 	statusLabel = lbl
 
 	makeButton(
 		frame,
-		"✕",
-		Color3.fromRGB(220, 38, 38),
+		"X",
+		UITheme.Colors.DangerTop,
+		UITheme.Colors.DangerBot,
 		UDim2.fromOffset(32, 32),
 		UDim2.new(1, -40, 0, 8),
 		function()
@@ -286,6 +283,8 @@ function TradeController.Start(): ()
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.ScrollBarThickness = 6
+	scroll.ScrollBarImageColor3 = UITheme.Colors.BorderBrass
+	scroll.ZIndex = 4
 	scroll.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 8)

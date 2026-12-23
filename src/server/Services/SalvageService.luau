@@ -14,6 +14,7 @@ local MutationsConfig = require(ReplicatedStorage.Shared.Config.MutationsConfig)
 local RodsConfig = require(ReplicatedStorage.Shared.Config.RodsConfig)
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local RetentionConfig = require(ReplicatedStorage.Shared.Config.RetentionConfig)
+local SkillTreeConfig = require(ReplicatedStorage.Shared.Config.SkillTreeConfig)
 local WeightedRandom = require(ReplicatedStorage.Shared.Util.WeightedRandom)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
@@ -39,6 +40,7 @@ type PendingSession = {
 local SalvageService = {}
 
 local activeSessions: { [Player]: PendingSession } = {}
+local playerCombos: { [Player]: number } = {}
 local rng = Random.new()
 
 local RARITY_DIFFICULTY_PROFILES: {
@@ -394,10 +396,13 @@ local function computeLuckProfile(
 	local rod = RodsConfig.ById[data.Inventory.EquippedRod] or RodsConfig.ById.StarterProbe
 	local enchantId = data.Inventory.RodEnchants[rod.Id]
 	local enchant = if enchantId then RodsConfig.EnchantsById[enchantId] else nil
+	local skillBonuses = SkillTreeConfig.ComputeBonuses(data.Progression.UnlockedSkills)
 
-	local luck = rod.LuckMultiplier + (if enchant then enchant.LuckBonus else 0)
-	local barSize = rod.BarSize + (if enchant then enchant.BarBonus else 0)
-	local weightMult = 1.0 + (if enchant then enchant.WeightBonus else 0)
+	local luck = rod.LuckMultiplier
+		+ (if enchant then enchant.LuckBonus else 0)
+		+ skillBonuses.LuckBonus
+	local barSize = rod.BarSize + (if enchant then enchant.BarBonus else 0) + skillBonuses.BarBonus
+	local weightMult = 1.0 + (if enchant then enchant.WeightBonus else 0) + skillBonuses.WeightBonus
 
 	-- Bônus Permanente de Exploração (+5% por segredo encontrado!)
 	luck *= (1 + ExplorationService.GetPermanentLuckBonus(player))
@@ -626,12 +631,14 @@ local function handleCast(player: Player): ()
 		return
 	end
 
+	local skillBonuses = SkillTreeConfig.ComputeBonuses(data.Progression.UnlockedSkills)
 	local hotspotMutChance = if hotspotMult > 1 then 0.25 else 0
 	local mutationChance = math.min(
 		0.90,
 		MutationsConfig.BaseMutationChance
 			+ weatherDef.MutationChanceBonus
 			+ hotspotMutChance
+			+ skillBonuses.MutationBonus
 			+ ((luck - 1) * 0.04)
 	)
 	local pickedMutation: MutationsConfig.MutationDef? = nil
@@ -721,9 +728,11 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 	end
 
 	if succeeded ~= true then
+		playerCombos[player] = 0
 		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.8 })
 		Remotes.Get("SalvageResult"):FireClient(player, {
 			Success = false,
+			Combo = 0,
 			Reason = "A relíquia escapou! Mantenha o indicador na zona verde.",
 		})
 		return
@@ -733,6 +742,10 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 	if elapsed < (session.MinDuration - 0.25) then
 		return
 	end
+
+	local newCombo = math.min(25, (playerCombos[player] or 0) + 1)
+	playerCombos[player] = newCombo
+	local comboXpMult = 1 + math.min(10, newCombo - 1) * 0.05
 
 	local relic: RelicInstance = {
 		Guid = HttpService:GenerateGUID(false),
@@ -749,13 +762,23 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 	end
 
 	DataService.SetTutorialStep(player, 3)
-	DataService.AddSeasonXP(
-		player,
-		if session.RelicDef.Rarity == "Mythic"
-			then 140
-			elseif session.RelicDef.Rarity == "Legendary" then 75
-			else 22
-	)
+	local baseXp = if session.RelicDef.Rarity == "Mythic"
+		then 140
+		elseif session.RelicDef.Rarity == "Legendary" then 75
+		elseif session.RelicDef.Rarity == "Epic" then 42
+		else 22
+	DataService.AddSeasonXP(player, math.floor(baseXp * comboXpMult))
+
+	-- Economia de Pérolas (⭐) para a Árvore de Evolução Hexagonal!
+	local pearlsAwarded = if session.RelicDef.Rarity == "Mythic"
+		then 8
+		elseif session.RelicDef.Rarity == "Legendary" then 4
+		elseif session.RelicDef.Rarity == "Epic" then 2
+		elseif session.RelicDef.Rarity == "Rare" or session.MutationDef ~= nil then 1
+		else 0
+	if pearlsAwarded > 0 then
+		DataService.AddCurrency(player, "Pearls", pearlsAwarded, "RareCatch", session.RelicDef.Id)
+	end
 
 	local feedbackKind: Types.FeedbackKind = "CatchCommon"
 	if session.RelicDef.Rarity == "Mythic" or session.RelicDef.Rarity == "Legendary" then
@@ -782,6 +805,8 @@ local function handleComplete(player: Player, token: unknown, succeeded: unknown
 		Rarity = session.RelicDef.Rarity,
 		MutationName = if session.MutationDef then session.MutationDef.Name else nil,
 		SellValue = RelicValueCalc.GetSellValue(relic),
+		Combo = newCombo,
+		PearlsAwarded = pearlsAwarded,
 	})
 end
 
@@ -836,7 +861,8 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 		return
 	end
 
-	local vipMult = if hasPass(player, "VIP") then 1.2 else 1.0
+	local skillBonuses = SkillTreeConfig.ComputeBonuses(data.Progression.UnlockedSkills)
+	local vipMult = (if hasPass(player, "VIP") then 1.2 else 1.0) * (1 + skillBonuses.SellValueMult)
 
 	if action == "SellOne" and type(payload) == "string" then
 		local relic = data.Inventory.Relics[payload]
@@ -1037,6 +1063,7 @@ function SalvageService.Start(): ()
 			session.RigCleanup()
 		end
 		activeSessions[player] = nil
+		playerCombos[player] = nil
 	end)
 end
 

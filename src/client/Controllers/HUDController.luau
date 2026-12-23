@@ -16,6 +16,7 @@ local RetentionConfig = require(ReplicatedStorage.Shared.Config.RetentionConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 
 local ViewportPreview = require(script.Parent.Parent.Util.ViewportPreview)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
 local AudioController = require(script.Parent.AudioController)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
@@ -23,6 +24,7 @@ local StateController = require(script.Parent.StateController)
 local HUDController = {}
 
 local coinsLabel: TextLabel? = nil
+local pearlsLabel: TextLabel? = nil
 local topCoinsCard: Frame? = nil
 local lastDisplayedCoins: number? = nil
 local levelLabel: TextLabel? = nil
@@ -33,14 +35,21 @@ local modalScroll: ScrollingFrame? = nil
 local activeModal: string? = nil
 
 local tradeToggleCallback: (() -> ())? = nil
+local skillTreeToggleCallback: (() -> ())? = nil
+local skillTreeCloseCallback: (() -> ())? = nil
 
--- Design System Dark-Ocean Glassmorphism (conforto visual + destaque seletivo)
-local SURFACE_DARK = Color3.fromRGB(11, 18, 32)
-local CARD_DARK = Color3.fromRGB(19, 29, 49)
-local BORDER_SUBTLE = Color3.fromRGB(51, 65, 85)
+-- Paleta Náutica Artesanal (Madeira Naval, Latão Envelhecido & Oceano Profundo)
+local SURFACE_DARK = UITheme.Colors.SurfaceDark
+local CARD_DARK = UITheme.Colors.CardDark
+local BORDER_SUBTLE = UITheme.Colors.BorderBrass
 
 function HUDController.SetTradeToggleCallback(fn: () -> ()): ()
 	tradeToggleCallback = fn
+end
+
+function HUDController.SetSkillTreeToggleCallback(fn: () -> (), closeFn: (() -> ())?): ()
+	skillTreeToggleCallback = fn
+	skillTreeCloseCallback = closeFn
 end
 
 local function styleGlass(
@@ -55,8 +64,9 @@ local function styleGlass(
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = borderColor
-	stroke.Transparency = transparency or 0.45
-	stroke.Thickness = 1.4
+	stroke.Transparency = transparency or 0.14
+	stroke.Thickness = 2.0
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = frame
 end
 
@@ -128,15 +138,16 @@ local function makePillButton(
 	btn.Size = size
 	btn.Position = pos
 	btn.BackgroundColor3 = bg
-	btn.TextColor3 = Color3.fromRGB(248, 250, 252)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
+	btn.TextColor3 = UITheme.Colors.White
+	btn.Font = Enum.Font.FredokaOne
+	btn.TextSize = 13
 	btn.Text = text
-	btn.AutoButtonColor = true
+	btn.AutoButtonColor = false
 	btn.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = btn
+	UITheme.ApplyGlossyFrame(btn, 9, UITheme.Colors.BorderInk, 2.0)
+	UITheme.ApplyTextStroke(btn, 1.4)
+	UITheme.AddTopSheen(btn, 9)
+	UITheme.AttachSpring(btn, true)
 	btn.Activated:Connect(onClick)
 	return btn
 end
@@ -671,7 +682,50 @@ local function renderModalContent(): ()
 		end
 	elseif activeModal == "Shop" then
 		ensureListLayout()
-		modalTitle.Text = "💎 Loja — Passes, Climas & Forever Pack"
+		modalTitle.Text = "💎 Loja Náutica — Passes, Climas & Ofertas"
+
+		-- Vitrine Exclusiva de Ancoragem no topo (psicologia Top-Grossing!)
+		local heroBanner = makeRowCard(modalScroll, 78, UITheme.Colors.GoldTop)
+		heroBanner.BackgroundColor3 = Color3.fromRGB(56, 26, 78)
+		local heroTitle = Instance.new("TextLabel")
+		heroTitle.Size = UDim2.new(1, -138, 0, 24)
+		heroTitle.Position = UDim2.fromOffset(12, 8)
+		heroTitle.BackgroundTransparency = 1
+		heroTitle.TextXAlignment = Enum.TextXAlignment.Left
+		heroTitle.Font = Enum.Font.FredokaOne
+		heroTitle.TextSize = 15
+		heroTitle.TextColor3 = UITheme.Colors.GoldTop
+		heroTitle.Text = "👑 DESTAQUE EXCLUSIVO · CAPITÃO VIP"
+		heroTitle.Parent = heroBanner
+		UITheme.ApplyTextStroke(heroTitle, 1.5)
+
+		local heroDesc = Instance.new("TextLabel")
+		heroDesc.Size = UDim2.new(1, -152, 0, 36)
+		heroDesc.Position = UDim2.fromOffset(12, 34)
+		heroDesc.BackgroundTransparency = 1
+		heroDesc.TextXAlignment = Enum.TextXAlignment.Left
+		heroDesc.TextWrapped = true
+		heroDesc.Font = Enum.Font.GothamMedium
+		heroDesc.TextSize = 11
+		heroDesc.TextColor3 = UITheme.Colors.White
+		heroDesc.Text = "+20% Moedas nas vendas, +10% Sorte, Baú VIP Diário & Tag Dourada!"
+		heroDesc.Parent = heroBanner
+
+		local vipOwned = profile.Entitlements.GiftedPasses.VIP == true
+		UITheme.MakeGlossyButton(
+			heroBanner,
+			if vipOwned then "✓ ATIVO" else "VIP · 399 R$",
+			UITheme.Colors.GoldTop,
+			UITheme.Colors.GoldBot,
+			UDim2.fromOffset(118, 42),
+			UDim2.new(1, -128, 0.5, -21),
+			function()
+				if not vipOwned then
+					Remotes.Get("MonetizationAction"):FireServer("BuyPass", "VIP")
+				end
+			end,
+			13
+		)
 
 		local fpStep = profile.Entitlements.ForeverPackStep
 		local fpTier = MonetizationConfig.ForeverPack[fpStep]
@@ -712,7 +766,7 @@ local function renderModalContent(): ()
 			local alreadyStarter = prod.Key == "StarterPack"
 				and profile.Entitlements.Flags.BoughtStarterPack == true
 			if not blocked and not alreadyStarter and not string.find(prod.Key, "ForeverPack") then
-				local pCard = makeRowCard(modalScroll, 58, Color3.fromRGB(99, 102, 241))
+				local pCard = makeRowCard(modalScroll, 58, UITheme.Colors.BorderBrass)
 				local pLbl = Instance.new("TextLabel")
 				pLbl.Size = UDim2.new(1, -125, 1, -8)
 				pLbl.Position = UDim2.fromOffset(12, 4)
@@ -721,13 +775,13 @@ local function renderModalContent(): ()
 				pLbl.TextWrapped = true
 				pLbl.Font = Enum.Font.GothamBold
 				pLbl.TextSize = 12
-				pLbl.TextColor3 = Color3.fromRGB(241, 245, 249)
+				pLbl.TextColor3 = UITheme.Colors.White
 				pLbl.Text = `{prod.Name}\n{prod.Description}`
 				pLbl.Parent = pCard
 				makePillButton(
 					pCard,
 					`{prod.DisplayRobux} R$`,
-					Color3.fromRGB(79, 70, 229),
+					UITheme.Colors.CyanBot,
 					UDim2.fromOffset(100, 34),
 					UDim2.new(1, -110, 0.5, -17),
 					function()
@@ -739,7 +793,7 @@ local function renderModalContent(): ()
 
 		for _, pass in ipairs(MonetizationConfig.Passes) do
 			local owned = profile.Entitlements.GiftedPasses[pass.Key] == true
-			local gCard = makeRowCard(modalScroll, 58, Color3.fromRGB(56, 189, 248))
+			local gCard = makeRowCard(modalScroll, 58, UITheme.Colors.CyanTop)
 			local gLbl = Instance.new("TextLabel")
 			gLbl.Size = UDim2.new(1, -125, 1, -8)
 			gLbl.Position = UDim2.fromOffset(12, 4)
@@ -748,13 +802,13 @@ local function renderModalContent(): ()
 			gLbl.TextWrapped = true
 			gLbl.Font = Enum.Font.GothamBold
 			gLbl.TextSize = 12
-			gLbl.TextColor3 = Color3.fromRGB(186, 230, 253)
+			gLbl.TextColor3 = UITheme.Colors.White
 			gLbl.Text = `⭐ {pass.Name}\n{pass.Description}`
 			gLbl.Parent = gCard
 			makePillButton(
 				gCard,
 				if owned then "Ativo" else `{pass.DisplayRobux} R$`,
-				if owned then Color3.fromRGB(51, 65, 85) else Color3.fromRGB(14, 165, 233),
+				if owned then UITheme.Colors.SurfaceWoodTop else UITheme.Colors.GoldBot,
 				UDim2.fromOffset(100, 34),
 				UDim2.new(1, -110, 0.5, -17),
 				function()
@@ -893,6 +947,44 @@ local function renderModalContent(): ()
 	end
 end
 
+local function openModal(name: string): ()
+	if name == "SkillTree" then
+		if modalFrame then
+			modalFrame.Visible = false
+			activeModal = nil
+		end
+		if skillTreeToggleCallback then
+			skillTreeToggleCallback()
+		end
+		return
+	elseif name == "Trade" then
+		if skillTreeCloseCallback then
+			skillTreeCloseCallback()
+		end
+		if modalFrame then
+			modalFrame.Visible = false
+			activeModal = nil
+		end
+		if tradeToggleCallback then
+			tradeToggleCallback()
+		end
+		return
+	end
+	if skillTreeCloseCallback then
+		skillTreeCloseCallback()
+	end
+	if not modalFrame then
+		return
+	end
+	activeModal = name
+	modalFrame.Visible = true
+	renderModalContent()
+end
+
+function HUDController.OpenSection(name: string): ()
+	openModal(name)
+end
+
 local function toggleModal(name: string): ()
 	if not modalFrame then
 		return
@@ -901,9 +993,7 @@ local function toggleModal(name: string): ()
 		modalFrame.Visible = false
 		activeModal = nil
 	else
-		activeModal = name
-		modalFrame.Visible = true
-		renderModalContent()
+		openModal(name)
 	end
 end
 
@@ -961,10 +1051,13 @@ local function refreshTopHud(): ()
 			spawnCoinDeltaFloat(newCoins - lastDisplayedCoins)
 		end
 		lastDisplayedCoins = newCoins
-		coinsLabel.Text = `💰  {RelicValueCalc.FormatNumber(newCoins)}`
+		coinsLabel.Text = `💰 {RelicValueCalc.FormatNumber(newCoins)}`
+	end
+	if pearlsLabel then
+		pearlsLabel.Text = `⭐ {RelicValueCalc.FormatNumber(profile.Currency.Pearls or 0)}`
 	end
 	if levelLabel then
-		levelLabel.Text = `Nv. {profile.Progression.Level}`
+		levelLabel.Text = `Nv.{profile.Progression.Level}`
 	end
 	if galleryIncomeBtn then
 		local unclaimed = math.floor(profile.Gallery.UnclaimedIncome)
@@ -984,97 +1077,115 @@ local function buildHud(): ()
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 
-	-- Painel de Moedas & Nível (canto superior esquerdo, 100% abaixo da Topbar)
+	-- Painel Náutico de Moedas, Pérolas & Nível (Madeira + Latão Envelhecido!)
 	local topCard = Instance.new("Frame")
-	topCard.Size = UDim2.fromOffset(216, 40)
+	topCard.Size = UDim2.fromOffset(224, 44)
 	topCard.Position = UDim2.fromOffset(14, 10)
-	topCard.BackgroundColor3 = SURFACE_DARK
-	topCard.BackgroundTransparency = 0.14
 	topCard.Parent = screenGui
-	styleGlass(topCard, 12, Color3.fromRGB(250, 204, 21), 0.45)
+	UITheme.ApplyNauticalPanelTexture(topCard, 12)
 	topCoinsCard = topCard
 
 	local coins = Instance.new("TextLabel")
-	coins.Size = UDim2.new(0.68, -10, 1, 0)
-	coins.Position = UDim2.fromOffset(12, 0)
+	coins.Size = UDim2.fromOffset(96, 44)
+	coins.Position = UDim2.fromOffset(10, 0)
 	coins.BackgroundTransparency = 1
 	coins.TextXAlignment = Enum.TextXAlignment.Left
-	coins.Font = Enum.Font.GothamBold
+	coins.Font = Enum.Font.FredokaOne
 	coins.TextSize = 15
-	coins.TextColor3 = Color3.fromRGB(253, 224, 71)
-	coins.Text = "💰  0"
+	coins.TextColor3 = UITheme.Colors.GoldTop
+	coins.Text = "💰 0"
+	coins.ZIndex = 3
 	coins.Parent = topCard
+	UITheme.ApplyTextStroke(coins, 1.8)
 	coinsLabel = coins
 
+	local pearls = Instance.new("TextLabel")
+	pearls.Size = UDim2.fromOffset(64, 44)
+	pearls.Position = UDim2.fromOffset(108, 0)
+	pearls.BackgroundTransparency = 1
+	pearls.TextXAlignment = Enum.TextXAlignment.Left
+	pearls.Font = Enum.Font.FredokaOne
+	pearls.TextSize = 14
+	pearls.TextColor3 = UITheme.Colors.PurpleTop
+	pearls.Text = "⭐ 0"
+	pearls.ZIndex = 3
+	pearls.Parent = topCard
+	UITheme.ApplyTextStroke(pearls, 1.6)
+	pearlsLabel = pearls
+
 	local lvl = Instance.new("TextLabel")
-	lvl.Size = UDim2.new(0.32, -8, 1, 0)
-	lvl.Position = UDim2.new(0.68, 0, 0, 0)
+	lvl.Size = UDim2.fromOffset(44, 44)
+	lvl.Position = UDim2.new(1, -50, 0, 0)
 	lvl.BackgroundTransparency = 1
 	lvl.TextXAlignment = Enum.TextXAlignment.Right
-	lvl.Font = Enum.Font.GothamMedium
+	lvl.Font = Enum.Font.GothamBold
 	lvl.TextSize = 12
-	lvl.TextColor3 = Color3.fromRGB(148, 163, 184)
-	lvl.Text = "Nv. 1"
+	lvl.TextColor3 = UITheme.Colors.Muted
+	lvl.Text = "Nv.1"
+	lvl.ZIndex = 3
 	lvl.Parent = topCard
+	UITheme.ApplyTextStroke(lvl, 1.4)
 	levelLabel = lvl
 
 	local galBtn = Instance.new("TextButton")
-	galBtn.Size = UDim2.fromOffset(216, 32)
-	galBtn.Position = UDim2.fromOffset(14, 56)
-	galBtn.BackgroundColor3 = SURFACE_DARK
-	galBtn.BackgroundTransparency = 0.16
-	galBtn.TextColor3 = Color3.fromRGB(125, 211, 252)
-	galBtn.Font = Enum.Font.GothamMedium
-	galBtn.TextSize = 12
+	galBtn.Size = UDim2.fromOffset(224, 34)
+	galBtn.Position = UDim2.fromOffset(14, 60)
+	galBtn.BackgroundColor3 = CARD_DARK
+	galBtn.BackgroundTransparency = 0.08
+	galBtn.TextColor3 = UITheme.Colors.CyanTop
+	galBtn.Font = Enum.Font.FredokaOne
+	galBtn.TextSize = 13
 	galBtn.Text = "🏛️  Galeria: +0"
 	galBtn.Parent = screenGui
-	styleGlass(galBtn, 10, Color3.fromRGB(56, 189, 248), 0.45)
+	UITheme.ApplyGlossyFrame(galBtn, 10, UITheme.Colors.CyanTop, 2.0)
+	UITheme.ApplyTextStroke(galBtn, 1.5)
+	UITheme.AttachSpring(galBtn, true)
 	galBtn.Activated:Connect(function()
 		Remotes.Get("GalleryAction"):FireServer("ClaimIncome")
 	end)
 	galleryIncomeBtn = galBtn
 
-	-- Botão de Mixer de Áudio (🔊) + Painel com 3 canais independentes (Música / Mar / SFX)
+	-- Botão de Mixer de Áudio (🔊) + Painel Náutico com 3 canais independentes
 	local audioBtn = Instance.new("TextButton")
 	audioBtn.Name = "AudioMixerButton"
-	audioBtn.Size = UDim2.fromOffset(40, 40)
-	audioBtn.Position = UDim2.fromOffset(238, 10)
+	audioBtn.Size = UDim2.fromOffset(42, 44)
+	audioBtn.Position = UDim2.fromOffset(244, 10)
 	audioBtn.BackgroundColor3 = SURFACE_DARK
-	audioBtn.BackgroundTransparency = 0.14
-	audioBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
-	audioBtn.Font = Enum.Font.GothamBold
-	audioBtn.TextSize = 16
+	audioBtn.BackgroundTransparency = 0.05
+	audioBtn.TextColor3 = UITheme.Colors.White
+	audioBtn.Font = Enum.Font.FredokaOne
+	audioBtn.TextSize = 17
 	audioBtn.Text = "🔊"
 	audioBtn.Parent = screenGui
-	styleGlass(audioBtn, 12, BORDER_SUBTLE, 0.45)
+	UITheme.ApplyGlossyFrame(audioBtn, 12, UITheme.Colors.BorderBrass, 2.2)
+	UITheme.AttachSpring(audioBtn, true)
 
 	local mixerPanel = Instance.new("Frame")
 	mixerPanel.Name = "AudioMixerPanel"
 	mixerPanel.Size = UDim2.fromOffset(252, 168)
-	mixerPanel.Position = UDim2.fromOffset(238, 56)
-	mixerPanel.BackgroundColor3 = SURFACE_DARK
-	mixerPanel.BackgroundTransparency = 0.06
+	mixerPanel.Position = UDim2.fromOffset(244, 60)
 	mixerPanel.Visible = false
 	mixerPanel.ZIndex = 20
 	mixerPanel.Parent = screenGui
-	styleGlass(mixerPanel, 12, Color3.fromRGB(56, 189, 248), 0.35)
+	UITheme.ApplyNauticalPanelTexture(mixerPanel, 14)
 
 	local mixerTitle = Instance.new("TextLabel")
 	mixerTitle.Size = UDim2.new(1, -16, 0, 24)
 	mixerTitle.Position = UDim2.fromOffset(10, 6)
 	mixerTitle.BackgroundTransparency = 1
 	mixerTitle.TextXAlignment = Enum.TextXAlignment.Left
-	mixerTitle.Font = Enum.Font.GothamBold
-	mixerTitle.TextSize = 12
-	mixerTitle.TextColor3 = Color3.fromRGB(186, 230, 253)
+	mixerTitle.Font = Enum.Font.FredokaOne
+	mixerTitle.TextSize = 13
+	mixerTitle.TextColor3 = UITheme.Colors.GoldTop
 	mixerTitle.Text = "🎛️  Mixer de Volume"
-	mixerTitle.ZIndex = 21
+	mixerTitle.ZIndex = 22
 	mixerTitle.Parent = mixerPanel
+	UITheme.ApplyTextStroke(mixerTitle, 1.5)
 
 	local channels: { { Key: AudioController.AudioChannel, Label: string, Color: Color3 } } = {
-		{ Key = "Music", Label = "🎵 Música", Color = Color3.fromRGB(99, 102, 241) },
-		{ Key = "Ambience", Label = "🌊 Mar/Barco", Color = Color3.fromRGB(56, 189, 248) },
-		{ Key = "SFX", Label = "🔔 Efeitos", Color = Color3.fromRGB(52, 211, 153) },
+		{ Key = "Music", Label = "🎵 Música", Color = UITheme.Colors.GoldTop },
+		{ Key = "Ambience", Label = "🌊 Mar/Barco", Color = UITheme.Colors.CyanTop },
+		{ Key = "SFX", Label = "🔔 Efeitos", Color = UITheme.Colors.EmeraldTop },
 	}
 
 	local function refreshAudioIcon(): ()
@@ -1118,7 +1229,7 @@ local function buildHud(): ()
 		local barBg = Instance.new("Frame")
 		barBg.Size = UDim2.fromOffset(126, 6)
 		barBg.Position = UDim2.fromOffset(8, 25)
-		barBg.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+		barBg.BackgroundColor3 = UITheme.Colors.SurfaceDeep
 		barBg.ZIndex = 22
 		barBg.Parent = row
 		local bCorner = Instance.new("UICorner")
@@ -1137,8 +1248,8 @@ local function buildHud(): ()
 		local chMuteBtn = Instance.new("TextButton")
 		chMuteBtn.Size = UDim2.fromOffset(26, 26)
 		chMuteBtn.Position = UDim2.new(1, -90, 0.5, -13)
-		chMuteBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-		chMuteBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
+		chMuteBtn.BackgroundColor3 = UITheme.Colors.SurfaceWoodTop
+		chMuteBtn.TextColor3 = UITheme.Colors.White
 		chMuteBtn.Font = Enum.Font.GothamBold
 		chMuteBtn.TextSize = 12
 		chMuteBtn.ZIndex = 22
@@ -1150,8 +1261,8 @@ local function buildHud(): ()
 		local minusBtn = Instance.new("TextButton")
 		minusBtn.Size = UDim2.fromOffset(26, 26)
 		minusBtn.Position = UDim2.new(1, -60, 0.5, -13)
-		minusBtn.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
-		minusBtn.TextColor3 = Color3.fromRGB(248, 250, 252)
+		minusBtn.BackgroundColor3 = UITheme.Colors.CardWarm
+		minusBtn.TextColor3 = UITheme.Colors.White
 		minusBtn.Font = Enum.Font.GothamBold
 		minusBtn.TextSize = 14
 		minusBtn.Text = "-"
@@ -1164,8 +1275,8 @@ local function buildHud(): ()
 		local plusBtn = Instance.new("TextButton")
 		plusBtn.Size = UDim2.fromOffset(26, 26)
 		plusBtn.Position = UDim2.new(1, -30, 0.5, -13)
-		plusBtn.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
-		plusBtn.TextColor3 = Color3.fromRGB(248, 250, 252)
+		plusBtn.BackgroundColor3 = UITheme.Colors.CardWarm
+		plusBtn.TextColor3 = UITheme.Colors.White
 		plusBtn.Font = Enum.Font.GothamBold
 		plusBtn.TextSize = 14
 		plusBtn.Text = "+"
@@ -1206,121 +1317,160 @@ local function buildHud(): ()
 		mixerPanel.Visible = not mixerPanel.Visible
 	end)
 
-	-- Dock Lateral Esquerdo Unificado (Dark-Glass com barra de acento fina — sem "arco-íris chapado"!)
+	-- Navegação Lateral Náutica (Mobile-First 10/10: menu retrátil 2 colunas em celulares p/ ZERO colisão com thumbstick!)
+	local isTouch = DeviceController.IsTouchDevice()
+	local buttons = {
+		{ Label = "🎒 Mochila", Key = "Inventory", Accent = UITheme.Colors.CyanTop },
+		{ Label = "🌟 Evolução", Key = "SkillTree", Accent = UITheme.Colors.PurpleTop },
+		{ Label = "⛵ Barcos", Key = "Boats", Accent = UITheme.Colors.EmeraldTop },
+		{ Label = "⚓ Sondas", Key = "Gear", Accent = UITheme.Colors.GoldTop },
+		{ Label = "🧭 Explorar", Key = "Explore", Accent = UITheme.Colors.PinkTop },
+		{ Label = "📖 Catálogo", Key = "Catalog", Accent = UITheme.Colors.CyanTop },
+		{ Label = "💎 Loja", Key = "Shop", Accent = UITheme.Colors.GoldTop },
+		{ Label = "🎁 Prêmios", Key = "Rewards", Accent = UITheme.Colors.EmeraldTop },
+		{ Label = "🤝 Trocas", Key = "Trade", Accent = UITheme.Colors.BorderBrass },
+	}
+
 	local nav = Instance.new("Frame")
-	nav.Size = UDim2.fromOffset(126, 364)
-	nav.Position = UDim2.new(0, 14, 0.5, -156)
-	nav.BackgroundTransparency = 1
+	nav.Name = "MainNav"
 	nav.Parent = screenGui
 
-	local navLayout = Instance.new("UIListLayout")
-	navLayout.Padding = UDim.new(0, 7)
-	navLayout.Parent = nav
+	if isTouch then
+		-- No celular: botão compacto "☰ Menu" abaixo da Galeria abrindo grade de 2 colunas acima do Thumbstick!
+		nav.Size = UDim2.fromOffset(252, 218)
+		nav.Position = UDim2.fromOffset(14, 152)
+		nav.Visible = false
+		nav.ZIndex = 18
+		UITheme.ApplyNauticalPanelTexture(nav, 14)
 
-	local buttons = {
-		{ Label = "🎒  Mochila", Key = "Inventory", Accent = Color3.fromRGB(56, 189, 248) },
-		{ Label = "⚓  Sondas", Key = "Gear", Accent = Color3.fromRGB(34, 211, 238) },
-		{ Label = "⛵  Barcos", Key = "Boats", Accent = Color3.fromRGB(20, 184, 166) },
-		{ Label = "🧭  Explorar", Key = "Explore", Accent = Color3.fromRGB(244, 114, 182) },
-		{ Label = "📖  Catálogo", Key = "Catalog", Accent = Color3.fromRGB(129, 140, 248) },
-		{ Label = "💎  Loja", Key = "Shop", Accent = Color3.fromRGB(192, 132, 252) },
-		{ Label = "🎁  Prêmios", Key = "Rewards", Accent = Color3.fromRGB(52, 211, 153) },
-		{ Label = "🤝  Trocas", Key = "Trade", Accent = Color3.fromRGB(251, 191, 36) },
-	}
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.PaddingRight = UDim.new(0, 8)
+		pad.PaddingTop = UDim.new(0, 8)
+		pad.PaddingBottom = UDim.new(0, 8)
+		pad.Parent = nav
+
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(114, 36)
+		grid.CellPadding = UDim2.fromOffset(6, 6)
+		grid.Parent = nav
+
+		UITheme.MakeGlossyButton(
+			screenGui,
+			"☰ MENU",
+			UITheme.Colors.GoldTop,
+			UITheme.Colors.GoldBot,
+			UDim2.fromOffset(104, 36),
+			UDim2.fromOffset(14, 102),
+			function()
+				nav.Visible = not nav.Visible
+			end,
+			13
+		)
+	else
+		nav.Size = UDim2.fromOffset(132, 386)
+		nav.Position = UDim2.new(0, 14, 0.5, -148)
+		nav.BackgroundTransparency = 1
+		local navLayout = Instance.new("UIListLayout")
+		navLayout.Padding = UDim.new(0, 6)
+		navLayout.Parent = nav
+	end
 
 	for _, b in ipairs(buttons) do
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 38)
+		btn.Size = UDim2.new(1, 0, 0, 36)
 		btn.BackgroundColor3 = SURFACE_DARK
-		btn.BackgroundTransparency = 0.14
-		btn.TextColor3 = Color3.fromRGB(241, 245, 249)
+		btn.BackgroundTransparency = 0.06
+		btn.TextColor3 = UITheme.Colors.White
 		btn.TextXAlignment = Enum.TextXAlignment.Left
-		btn.Font = Enum.Font.GothamMedium
-		btn.TextSize = 13
+		btn.Font = Enum.Font.FredokaOne
+		btn.TextSize = if isTouch then 12 else 13
 		btn.Text = `   {b.Label}`
 		btn.AutoButtonColor = false
+		btn.ZIndex = if isTouch then 19 else 2
 		btn.Parent = nav
-		styleGlass(btn, 10, BORDER_SUBTLE, 0.4)
+		UITheme.ApplyGlossyFrame(btn, 10, UITheme.Colors.BorderBrass, 1.8)
+		UITheme.ApplyTextStroke(btn, 1.4)
+		UITheme.AttachSpring(btn, true)
 
-		-- Filete lateral colorido elegante
 		local accentBar = Instance.new("Frame")
 		accentBar.Size = UDim2.new(0, 4, 0.62, 0)
 		accentBar.Position = UDim2.new(0, 4, 0.19, 0)
 		accentBar.BackgroundColor3 = b.Accent
 		accentBar.BorderSizePixel = 0
+		accentBar.ZIndex = btn.ZIndex + 1
 		accentBar.Parent = btn
 		local acCorner = Instance.new("UICorner")
 		acCorner.CornerRadius = UDim.new(1, 0)
 		acCorner.Parent = accentBar
 
-		btn.MouseEnter:Connect(function()
-			TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = CARD_DARK }):Play()
-		end)
-		btn.MouseLeave:Connect(function()
-			TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = SURFACE_DARK })
-				:Play()
-		end)
 		btn.Activated:Connect(function()
-			if b.Key == "Trade" then
-				if tradeToggleCallback then
-					tradeToggleCallback()
-				end
+			if isTouch then
+				nav.Visible = false
+			end
+			if b.Key == "Trade" or b.Key == "SkillTree" then
+				openModal(b.Key)
 			else
 				toggleModal(b.Key)
 			end
 		end)
 	end
 
-	-- Botão rápido ergonômico "⛵ Barco" ao lado esquerdo do botão Lançar Sonda (PC + Mobile)
+	-- Botão rápido ergonômico "⛵ Barco" Náutico Glossy (PC + Mobile)
 	local quickBoatBtn = Instance.new("TextButton")
 	quickBoatBtn.Name = "QuickBoatButton"
-	quickBoatBtn.Size = UDim2.fromOffset(88, 44)
-	quickBoatBtn.Position = UDim2.new(0.5, -206, 1, -71)
+	quickBoatBtn.Size = if isTouch then UDim2.fromOffset(78, 42) else UDim2.fromOffset(92, 46)
+	quickBoatBtn.Position = if isTouch
+		then UDim2.new(0.5, -170, 1, -66)
+		else UDim2.new(0.5, -210, 1, -72)
 	quickBoatBtn.BackgroundColor3 = SURFACE_DARK
-	quickBoatBtn.BackgroundTransparency = 0.14
-	quickBoatBtn.TextColor3 = Color3.fromRGB(241, 245, 249)
-	quickBoatBtn.Font = Enum.Font.GothamBold
-	quickBoatBtn.TextSize = 13
+	quickBoatBtn.BackgroundTransparency = 0.06
+	quickBoatBtn.TextColor3 = UITheme.Colors.White
+	quickBoatBtn.Font = Enum.Font.FredokaOne
+	quickBoatBtn.TextSize = if isTouch then 12 else 14
 	quickBoatBtn.Text = "⛵ Barco"
 	quickBoatBtn.Parent = screenGui
-	styleGlass(quickBoatBtn, 22, Color3.fromRGB(20, 184, 166), 0.3)
+	UITheme.ApplyGlossyFrame(quickBoatBtn, 21, UITheme.Colors.CyanTop, 2.2)
+	UITheme.ApplyTextStroke(quickBoatBtn, 1.5)
+	UITheme.AttachSpring(quickBoatBtn, true)
 	quickBoatBtn.Activated:Connect(function()
 		Remotes.Get("BoatAction"):FireServer("ToggleSpawn")
 	end)
 
-	-- Modal Dark-Ocean Glass central (mais espaçoso p/ cards 3D)
+	-- Modal Náutico 100% Responsivo (Madeira Naval + Latão + Rebites — nunca corta no celular!)
 	local modal = Instance.new("Frame")
 	modal.Name = "MainModal"
-	modal.Size = UDim2.fromOffset(486, 404)
-	modal.Position = UDim2.new(0.5, -243, 0.5, -202)
-	modal.BackgroundColor3 = SURFACE_DARK
-	modal.BackgroundTransparency = 0.05
 	modal.Visible = false
 	modal.Parent = screenGui
-	styleGlass(modal, 16, Color3.fromRGB(56, 189, 248), 0.35)
+	UITheme.ApplyResponsiveModal(modal, 540, 420)
+	UITheme.ApplyNauticalPanelTexture(modal, 18)
 	modalFrame = modal
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -56, 0, 42)
-	title.Position = UDim2.fromOffset(16, 6)
+	title.Size = UDim2.new(1, -62, 0, 42)
+	title.Position = UDim2.fromOffset(18, 6)
 	title.BackgroundTransparency = 1
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 15
-	title.TextColor3 = Color3.fromRGB(248, 250, 252)
+	title.Font = Enum.Font.FredokaOne
+	title.TextSize = 17
+	title.TextColor3 = UITheme.Colors.GoldTop
+	title.ZIndex = 3
 	title.Parent = modal
+	UITheme.ApplyTextStroke(title, 1.8)
 	modalTitle = title
 
-	makePillButton(
+	UITheme.MakeGlossyButton(
 		modal,
-		"✕",
-		Color3.fromRGB(51, 65, 85),
-		UDim2.fromOffset(32, 32),
-		UDim2.new(1, -42, 0, 10),
+		"X",
+		UITheme.Colors.DangerTop,
+		UITheme.Colors.DangerBot,
+		UDim2.fromOffset(34, 34),
+		UDim2.new(1, -44, 0, 10),
 		function()
 			modal.Visible = false
 			activeModal = nil
-		end
+		end,
+		16
 	)
 
 	local scroll = Instance.new("ScrollingFrame")
@@ -1330,7 +1480,8 @@ local function buildHud(): ()
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.ScrollBarThickness = 5
-	scroll.ScrollBarImageColor3 = Color3.fromRGB(100, 116, 139)
+	scroll.ScrollBarImageColor3 = UITheme.Colors.BorderBrass
+	scroll.ZIndex = 3
 	scroll.Parent = modal
 	modalScroll = scroll
 	ensureListLayout()

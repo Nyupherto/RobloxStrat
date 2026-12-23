@@ -117,13 +117,14 @@ local function tryCollectSecret(player: Player, secretId: string): ()
 	data.Catalog.DiscoveredSecrets[secret.Id] = true
 	DataService.SyncSection(player, "Catalog")
 	DataService.AddCurrency(player, "Coins", secret.RewardCoins, "ExplorationSecret", secret.Id)
+	DataService.AddCurrency(player, "Pearls", 4, "ExplorationSecret", secret.Id)
 	DataService.AddSeasonXP(player, secret.RewardXP)
 
 	local totalFound = DataService.CountSecrets(player)
 	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "CatchRare", Intensity = 1.1 })
 	Remotes.Get("SalvageResult"):FireClient(player, {
 		Status = "Success",
-		Message = `✦ Segredo Descoberto ({totalFound}/{ExplorationConfig.TotalSecrets}): {secret.Name}! (+5% Sorte Perm.)`,
+		Message = `✦ Segredo ({totalFound}/{ExplorationConfig.TotalSecrets}): {secret.Name}! (+4⭐ Pérolas · +5% Sorte)`,
 	})
 
 	if

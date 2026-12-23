@@ -20,7 +20,7 @@ local function createDefaultProfile(): PlayerProfile
 		SchemaVersion = 2,
 		Currency = {
 			Coins = 0,
-			Pearls = 0,
+			Pearls = 2,
 		},
 		Inventory = {
 			Relics = {},
@@ -50,6 +50,9 @@ local function createDefaultProfile(): PlayerProfile
 		Progression = {
 			UnlockedZones = {
 				Shallows = true,
+			},
+			UnlockedSkills = {
+				Core = true,
 			},
 			Level = 1,
 			XP = 0,
@@ -144,6 +147,9 @@ local function onPlayerAdded(player: Player): ()
 		end
 		if not profileData.Inventory.BoatCargo then
 			profileData.Inventory.BoatCargo = {}
+		end
+		if not profileData.Progression.UnlockedSkills then
+			profileData.Progression.UnlockedSkills = { Core = true }
 		end
 	else
 		profileData = createDefaultProfile()
@@ -390,11 +396,16 @@ function DataService.AddSeasonXP(player: Player, xpAmount: number): ()
 	end
 	data.Retention.SeasonXP += math.floor(xpAmount)
 	data.Progression.XP += math.floor(xpAmount)
+	local levelsGained = 0
 	local nextLevelXP = data.Progression.Level * 250
 	while data.Progression.XP >= nextLevelXP do
 		data.Progression.XP -= nextLevelXP
 		data.Progression.Level += 1
+		levelsGained += 1
 		nextLevelXP = data.Progression.Level * 250
+	end
+	if levelsGained > 0 then
+		DataService.AddCurrency(player, "Pearls", levelsGained * 3, "LevelUp", "SkillTree")
 	end
 	Remotes.Get("StateDelta"):FireClient(player, "Retention", data.Retention)
 	Remotes.Get("StateDelta"):FireClient(player, "Progression", data.Progression)

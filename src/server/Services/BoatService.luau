@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local BoatsConfig = require(ReplicatedStorage.Shared.Config.BoatsConfig)
+local SkillTreeConfig = require(ReplicatedStorage.Shared.Config.SkillTreeConfig)
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RateLimiter = require(ReplicatedStorage.Shared.Net.RateLimiter)
@@ -59,6 +60,14 @@ local function countMap(t: { [string]: any }): number
 	return n
 end
 
+local function getEffectiveCargoCap(player: Player, def: BoatsConfig.BoatDef): number
+	local data = DataService.GetData(player)
+	local bonuses = if data
+		then SkillTreeConfig.ComputeBonuses(data.Progression.UnlockedSkills)
+		else SkillTreeConfig.ComputeBonuses(nil)
+	return def.CargoCapacity + bonuses.BoatCargoBonus
+end
+
 local function updateBoatCargoLabel(player: Player): ()
 	local boat = activeBoats[player]
 	local data = DataService.GetData(player)
@@ -66,7 +75,8 @@ local function updateBoatCargoLabel(player: Player): ()
 		return
 	end
 	local used = countMap(data.Inventory.BoatCargo)
-	boat.CargoLabel.Text = `📦 Baú: {used}/{boat.Def.CargoCapacity}`
+	local cap = getEffectiveCargoCap(player, boat.Def)
+	boat.CargoLabel.Text = `📦 Clique: {used}/{cap}`
 end
 
 local function isNearOwnBoat(player: Player): boolean
@@ -358,35 +368,55 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	weldParts(hull, chestBand)
 
 	local cargoGui = Instance.new("BillboardGui")
-	cargoGui.Size = UDim2.fromOffset(120, 28)
+	cargoGui.Size = UDim2.fromOffset(132, 30)
 	cargoGui.StudsOffset = Vector3.new(0, 2.2, 0)
-	cargoGui.MaxDistance = 42
+	cargoGui.MaxDistance = 26
 	cargoGui.AlwaysOnTop = false
 	cargoGui.Parent = chest
 
 	local cargoLbl = Instance.new("TextLabel")
 	cargoLbl.Size = UDim2.fromScale(1, 1)
-	cargoLbl.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	cargoLbl.BackgroundTransparency = 0.2
-	cargoLbl.Font = Enum.Font.GothamBold
+	cargoLbl.BackgroundColor3 = Color3.fromRGB(46, 30, 20)
+	cargoLbl.BackgroundTransparency = 0.15
+	cargoLbl.Font = Enum.Font.FredokaOne
 	cargoLbl.TextSize = 12
-	cargoLbl.TextColor3 = Color3.fromRGB(250, 204, 21)
-	cargoLbl.Text = `📦 Baú: 0/{def.CargoCapacity}`
+	cargoLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
+	cargoLbl.Text = `📦 Clique: 0/{getEffectiveCargoCap(player, def)}`
 	cargoLbl.Parent = cargoGui
 	local cCorner = Instance.new("UICorner")
 	cCorner.CornerRadius = UDim.new(0, 8)
 	cCorner.Parent = cargoLbl
+	local cStroke = Instance.new("UIStroke")
+	cStroke.Color = Color3.fromRGB(224, 178, 84)
+	cStroke.Thickness = 1.6
+	cStroke.Parent = cargoLbl
 
-	local chestPrompt = Instance.new("ProximityPrompt")
-	chestPrompt.Name = "BoatCargoPrompt"
-	chestPrompt.ObjectText = `Baú do {def.Name}`
-	chestPrompt.ActionText = "Guardar / Retirar Relíquias"
-	chestPrompt.MaxActivationDistance = 8
-	chestPrompt.HoldDuration = 0
-	chestPrompt.RequiresLineOfSight = true
-	chestPrompt.Parent = chest
+	-- ClickDetector direto no Baú! (Nunca rouba [E] de portões, nunca polui a câmera de longe!)
+	local chestHoverBox = Instance.new("SelectionBox")
+	chestHoverBox.Name = "ChestHoverBox"
+	chestHoverBox.Adornee = chest
+	chestHoverBox.Color3 = Color3.fromRGB(253, 224, 71)
+	chestHoverBox.LineThickness = 0.05
+	chestHoverBox.Visible = false
+	chestHoverBox.Parent = chest
 
-	chestPrompt.Triggered:Connect(function(triggerPlayer: Player)
+	local clickDetector = Instance.new("ClickDetector")
+	clickDetector.Name = "BoatCargoClick"
+	clickDetector.MaxActivationDistance = 28
+	clickDetector.Parent = chest
+
+	clickDetector.MouseHoverEnter:Connect(function(hoverPlayer: Player)
+		if hoverPlayer == player then
+			chestHoverBox.Visible = true
+		end
+	end)
+	clickDetector.MouseHoverLeave:Connect(function(hoverPlayer: Player)
+		if hoverPlayer == player then
+			chestHoverBox.Visible = false
+		end
+	end)
+
+	clickDetector.MouseClick:Connect(function(triggerPlayer: Player)
 		if triggerPlayer ~= player then
 			return
 		end
@@ -394,6 +424,7 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 		if not pData then
 			return
 		end
+		local cap = getEffectiveCargoCap(player, def)
 		local invCount = DataService.CountRelics(player)
 		local cargoCount = countMap(pData.Inventory.BoatCargo)
 		local nearPort = hull.Position.Z > -70
@@ -412,15 +443,17 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 			if moved > 0 then
 				DataService.SyncSection(player, "Inventory")
 				updateBoatCargoLabel(player)
+				Remotes.Get("FeedbackCue")
+					:FireClient(player, { Kind = "CargoTransfer", Intensity = 0.8 })
 				Remotes.Get("SalvageResult"):FireClient(player, {
-					Status = "Info",
+					Status = "Success",
 					Message = `📦 Retirou {moved} relíquia(s) do Baú do Barco p/ sua Mochila! Leve ao Mercador.`,
 				})
 			end
-		elseif invCount > 0 and cargoCount < def.CargoCapacity then
+		elseif invCount > 0 and cargoCount < cap then
 			local moved = 0
 			for guid, relic in pairs(pData.Inventory.Relics) do
-				if countMap(pData.Inventory.BoatCargo) >= def.CargoCapacity then
+				if countMap(pData.Inventory.BoatCargo) >= cap then
 					break
 				end
 				if not relic.Locked then
@@ -436,11 +469,13 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 				DataService.SetTutorialStep(player, 5)
 				DataService.SyncSection(player, "Inventory")
 				updateBoatCargoLabel(player)
+				Remotes.Get("FeedbackCue")
+					:FireClient(player, { Kind = "CargoTransfer", Intensity = 0.8 })
 				Remotes.Get("SalvageResult"):FireClient(player, {
-					Status = "Info",
+					Status = "Success",
 					Message = `📦 Guardou {moved} relíquia(s) no Baú do Barco ({countMap(
 						pData.Inventory.BoatCargo
-					)}/{def.CargoCapacity})!`,
+					)}/{cap})!`,
 				})
 			else
 				Remotes.Get("SalvageResult"):FireClient(player, {
@@ -451,7 +486,7 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 		else
 			Remotes.Get("SalvageResult"):FireClient(player, {
 				Status = "Info",
-				Message = `📦 Baú do Barco: {cargoCount}/{def.CargoCapacity} · Mochila: {invCount}/{pData.Inventory.MaxRelics}.`,
+				Message = `📦 Baú do Barco: {cargoCount}/{cap} · Mochila: {invCount}/{pData.Inventory.MaxRelics}.`,
 			})
 		end
 	end)
@@ -637,7 +672,7 @@ local function onBoatAction(player: Player, action: unknown, payload: unknown): 
 		if not boat then
 			return
 		end
-		local cap = boat.Def.CargoCapacity
+		local cap = getEffectiveCargoCap(player, boat.Def)
 		local moved = 0
 		if action == "StoreRelic" and type(payload) == "string" then
 			local relic = data.Inventory.Relics[payload]
@@ -740,7 +775,12 @@ function BoatService.Start(): ()
 			if occupant then
 				local throttle = boat.Seat.ThrottleFloat
 				local steer = boat.Seat.SteerFloat
-				local speedMult = if hasFastBoatPass(player) then 1.40 else 1.0
+				local pData = DataService.GetData(player)
+				local skillBonuses = if pData
+					then SkillTreeConfig.ComputeBonuses(pData.Progression.UnlockedSkills)
+					else SkillTreeConfig.ComputeBonuses(nil)
+				local speedMult = (if hasFastBoatPass(player) then 1.40 else 1.0)
+					* (1 + skillBonuses.BoatSpeedMult)
 				local targetSpeed = boat.Def.MaxSpeed * speedMult * throttle
 
 				-- Gira suavemente apenas no eixo Y (Yaw) mantendo Pitch=0 e Roll=0!

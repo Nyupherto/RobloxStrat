@@ -1,21 +1,23 @@
 # Abyssal Salvage (Roblox / Luau + Rojo)
 
-Projeto completo em **Luau (`--!strict`)** com fluxo externo via **Rojo 7.4**, **Rokit**, **Wally**, **Selene** e **StyLua**, estruturado em arquitetura modular *Single-Script* (Services no servidor, Controllers no cliente e configurações *data-driven* compartilhadas).
+Projeto em **Luau (`--!strict`)** com fluxo externo via **Rojo 7.4**, **Rokit**, **Wally**, **Selene** e **StyLua**, estruturado em arquitetura modular *Single-Script* (Services autoritativos no servidor, Controllers reativos no cliente e configurações *data-driven* compartilhadas).
 
-## Destaques Técnicos (v2.1 — Vila Costeira, Barcos Pilotáveis, Splash & Minigame por Raridade)
+## Destaques Técnicos (v1.0 RC)
 
-- **Continente Costeiro em Fjord (`2.400+ studs`):** 5 Biomas distintos (*Porto de Solis*, *Lagoon de Coral & Ruínas de Atlante*, *Caldeira de Obsidiana*, *Trincheira Abissal & Templo do Eclipse* e o subterrâneo secreto *Santuário Astral*) com selagem hermética por desfiladeiros de Terreno Real (`workspace.Terrain`), canal marítimo nos portões para barcos, Vila do Porto estilizada (telhados de duas águas, alicerces de pedra, escadaria maciça com corrimão, palmeiras curvas e farol fosco calibrado).
-- **Sistema de Barcos Pilotáveis (`BoatsConfig` + `BoatService`):** 4 barcos progressivos (*Bote do Pescador* grátis → *Iate Astral*) com física suave na superfície da água (`AlignPosition` + `LinearVelocity` + `VehicleSeat` PC/Mobile), botão rápido `⛵ Barco` no HUD e trava de solo firme ou barco para dar propósito aos Eventos em mar aberto.
-- **Arremesso Parabólico + Splash & Minigame por Raridade:** Boia lançada em arco parabólico real com linha curva, partículas de gotículas de água + 2 anéis concêntricos de espuma, alerta `"!"` de fisgada e 6 perfis de dificuldade (`Common` → `Mythic`) com amortecimento físico (zero deslizamento).
-- **Barreiras Físicas & Anti-Bypass:** Portões místicos que dissolvem localmente por cliente após desbloqueio + validação espacial no servidor (pedestres e barcos).
-- **Exploração & Segredos (`15 Artefatos`) + Eventos Vivos de Área:** Escondidos em cavernas, trilhas no farol, arcos de coral e ruínas; concedem bônus permanente de sorte e destravam o 5º Bioma Secreto e a 6ª Sonda (*Cetro Astral*).
-- **UI Dark-Glass + Miniaturas 3D (`ViewportFrame`):** Zero sobreposição com a Topbar do Roblox, corrida (`LeftShift` / botão Mobile), `⛵ Barco` rápido e pré-visualização 3D das 40 Relíquias e 6 Sondas.
+- **Identidade Visual Náutica Artesanal (`UITheme`):** Paleta própria em **madeira de casco (mogno), latão envelhecido, creme de pergaminho e azul-petróleo oceânico** com textura de pranchas, rebites metálicos, fonte `FredokaOne`, contornos `UIStroke` e animações tácteis de mola (`Back.Out`).
+- **Mobile-First 10/10 (`DeviceController` + `HUDController`):** Modais 100% responsivos via `Scale` + `UISizeConstraint`, gaveta recolhível `☰ MENU` em 2 colunas acima do Thumbstick em dispositivos Touch, botão `LANÇAR SONDA` ergonômico e zero conflitos com a Topbar nativa ou botão de pulo.
+- **Árvore de Evolução Hexagonal com Fog of War (`SkillTreeConfig` + `SkillTreeService` + `SkillTreeController`):** 19 nós hexagonais em 3 ramos (*Navegação & Barcos*, *Economia & Mochila*, *Pesca & Sorte*) alimentados pela economia de **Pérolas (`⭐`)** obtidas em capturas Raras+, Level Ups e Segredos.
+- **Áudio & Mixer 3 Canais Verificado (`AudioConfig` + `AudioController`):** Música única relaxante para todo o mundo, ondas oceânicas e rastro de barco via ProSoundEffects, 13 efeitos sonoros verificados no Creator Store (splash, whoosh, chimes de raridade, moedas, baú de madeira) e painel de mixer independente (*Música / Ambiente / SFX*).
+- **Continente Costeiro Marítimo (`1.400+ studs`):** 5 Biomas distintos (*Porto de Solis*, *Lagoon de Coral & Ruínas de Atlante*, *Caldeira de Obsidiana*, *Trincheira Abissal & Templo do Eclipse* e o subterrâneo secreto *Santuário Astral*), Rosa dos Ventos em arenito/latão, Mercador, Forja Arcana com encantamento por proximidade, Placa 3D `PRÓXIMO UPDATE` ligada ao `ExperienceNotificationService` e Marina de Galerias com destaque dourado na balsa do jogador (micro-servidores calibrados para `MaxPlayers = 6`).
+- **Barcos Pilotáveis & Baú com Clique Direto (`BoatsConfig` + `BoatService`):** 4 embarcações compráveis com porão de carga (`4 → 40`), física estabilizada sem piruetas (`AlignPosition` + `AlignOrientation` + `LinearVelocity`), passagem fluida pelos portões via `PhysicsService` e **`ClickDetector` direto no baú** (com destaque `SelectionBox` ao passar o mouse e sem disputar `[E]` com portões).
+- **Retenção & LiveOps:** 45 Relíquias (40 de bioma + 5 exclusivas de Eventos de Área), 15 Segredos exploráveis, Combos consecutivos de captura (`1x → 25x`), Widget fixo de contagem regressiva de Eventos, Banners contextuais de Upgrade (`NudgeController`), Forever Pack, Passes/VIP com banner âncora e conformidade completa com `PolicyService`.
 
 ## Build & Execução Rápida
 
 ```bash
 rokit install
 wally install
+stylua src
 selene src
 rojo build -o AbyssalSalvage.rbxlx
 ```
@@ -28,15 +30,17 @@ src/
 ├── shared/
 │   ├── Types.luau                              # Contratos Luau --!strict
 │   ├── Config/
-│   │   ├── GameConfig.luau                     # Constantes centrais e etapas do funil
-│   │   ├── ZonesConfig.luau                    # 5 Biomas monumentais, limites Z e atmosfera
-│   │   ├── RelicsConfig.luau                   # 40 relíquias exclusivas (8 por bioma)
+│   │   ├── GameConfig.luau                     # Constantes centrais, MaxPlayers=6 e etapas do funil
+│   │   ├── AudioConfig.luau                    # Trilha global, ondas/rastro e 13 SFX verificados
+│   │   ├── ZonesConfig.luau                    # 5 Biomas marítimos, limites Z e atmosfera
+│   │   ├── RelicsConfig.luau                   # 45 relíquias (40 por bioma + 5 exclusivas de Eventos)
 │   │   ├── MutationsConfig.luau                # 6 mutações procedurais
-│   │   ├── RodsConfig.luau                     # 6 sondas (incluindo Cetro Astral) + encantamentos
-│   │   ├── BoatsConfig.luau                    # 4 barcos pilotáveis progressivos (Bote -> Iate Astral)
-│   │   ├── ExplorationConfig.luau              # 15 Segredos físicos + 5 Eventos Locais de Área
+│   │   ├── RodsConfig.luau                     # 6 sondas + encantamentos na Forja Arcana
+│   │   ├── BoatsConfig.luau                    # 4 barcos compráveis com capacidade de carga
+│   │   ├── SkillTreeConfig.luau                # 19 nós hexagonais (coordenadas axiais Q, R)
+│   │   ├── ExplorationConfig.luau              # 15 Segredos físicos + 5 Eventos de Área
 │   │   ├── WeatherConfig.luau                  # Climas globais naturais e invocáveis
-│   │   ├── MonetizationConfig.luau             # Definições técnicas de Passes e DevProducts
+│   │   ├── MonetizationConfig.luau             # Definições técnicas de Passes, VIP e DevProducts
 │   │   └── RetentionConfig.luau                # Streaks, Baús de Sessão, Codes, Totens e Season Pass
 │   ├── Util/
 │   │   ├── WeightedRandom.luau                 # Sorteio ponderado determinístico
@@ -47,16 +51,17 @@ src/
 ├── server/
 │   ├── init.server.luau                        # Bootstrapper determinístico
 │   └── Services/
-│       ├── WorldBootstrapService.luau          # Terreno/Água real, 5 Biomas, Portões, Marina e 15 Segredos
+│       ├── WorldBootstrapService.luau          # Terreno/Água real, 5 Biomas, Vila, Placa Update e Marina
 │       ├── PolicyComplianceService.luau        # Cache regional/etário do PolicyService
 │       ├── TelemetryService.luau               # Wrapper do AnalyticsService
-│       ├── DataService.luau                    # Persistência ProfileStore + controle de inventário/segredos
+│       ├── DataService.luau                    # Persistência ProfileStore + migração segura
 │       ├── AnnouncementService.luau            # Broadcasts globais no servidor
 │       ├── WeatherService.luau                 # Climas globais sincronizados
 │       ├── AreaEventService.luau               # Hotspots dinâmicos na água de cada bioma
-│       ├── ExplorationService.luau             # Coleta autoritativa dos 15 Segredos + Portões + Anti-Noclip
-│       ├── BoatService.luau                    # Spawn/despawn, compra e física suave de barcos na água
-│       ├── SalvageService.luau                 # Validação solo firme/barco + água, rig 3D e perfis por raridade
+│       ├── ExplorationService.luau             # 15 Segredos, Portões, Pérolas e Anti-Noclip
+│       ├── SkillTreeService.luau               # Compra autoritativa de nós da Árvore Hexagonal
+│       ├── BoatService.luau                    # Barcos, física zero-flip e ClickDetector no Baú
+│       ├── SalvageService.luau                 # Arremesso, Combos, Pérolas e perfis por raridade
 │       ├── GalleryService.luau                 # Marina de Balsas, pedestais 6->12 e renda passiva
 │       ├── MonetizationService.luau            # ProcessReceipt idempotente, Passes e Gifts
 │       ├── RetentionService.luau               # Streaks, Baús, Friend Boost, Codes e Season Pass
@@ -65,17 +70,21 @@ src/
 └── client/
     ├── init.client.luau                        # Bootstrapper determinístico de Controllers
     ├── Util/
+    │   ├── UITheme.luau                        # Design System Náutico (Madeira/Latão/Turquesa + Spring)
     │   └── ViewportPreview.luau                # Miniaturas 3D ao vivo (Relíquias e Sondas)
     └── Controllers/
-        ├── DeviceController.luau               # Detecção mobile/desktop e UIScale
+        ├── DeviceController.luau               # Detecção mobile/desktop, UIScale e ZIndex Sibling
+        ├── AudioController.luau                # Mixer 3 canais (Música / Ambiente / SFX)
         ├── StateController.luau                # Estado replicado no cliente
-        ├── FeedbackController.luau             # HapticService, áudio e camera shake
+        ├── FeedbackController.luau             # HapticService, brilho de borda e SFX táteis
         ├── AnnouncementController.luau         # Mensagens RichText seguras no TextChatService
-        ├── WeatherVisualController.luau        # Transição de clima global e banner
-        ├── ExplorationVisualController.luau    # Portões client-side, atmosfera por bioma, Sprint e Farol
-        ├── AreaEventVisualController.luau      # Vórtices 3D animados dos eventos de área
-        ├── GalleryVisualController.luau        # Troféus 3D procedurais nos pedestais
-        ├── SalvageController.luau              # Minigame 60fps Mobile-First + Beam FTUE
-        ├── TradeController.luau                # UI de trocas com miniaturas 3D
-        └── HUDController.luau                  # HUD Dark-Glass, Mochila, Sondas, Explorar 0/15 e Catálogo 0/40
+        ├── WeatherVisualController.luau        # Transição de clima global e pílula náutica
+        ├── ExplorationVisualController.luau    # Portões client-side, Farol, Sprint e Placa Update
+        ├── AreaEventVisualController.luau      # Vórtices 3D + Timer fixo de Eventos no HUD
+        ├── GalleryVisualController.luau        # Troféus 3D + destaque dourado na sua balsa
+        ├── SalvageController.luau              # Minigame 60fps, Streak Combo, Beam FTUE e Guia
+        ├── SkillTreeController.luau            # Grade Hexagonal interativa com Fog of War (?)
+        ├── NudgeController.luau                # Banners contextuais de próximo upgrade disponível
+        ├── TradeController.luau                # UI náutica de trocas com miniaturas 3D
+        └── HUDController.luau                  # HUD Náutico, Gaveta Mobile, Loja VIP e Mixer de Áudio
 ```

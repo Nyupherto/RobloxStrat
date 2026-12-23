@@ -13,6 +13,8 @@ local ExplorationVisualController = require(script.Controllers.ExplorationVisual
 local AreaEventVisualController = require(script.Controllers.AreaEventVisualController)
 local GalleryVisualController = require(script.Controllers.GalleryVisualController)
 local SalvageController = require(script.Controllers.SalvageController)
+local SkillTreeController = require(script.Controllers.SkillTreeController)
+local NudgeController = require(script.Controllers.NudgeController)
 local TradeController = require(script.Controllers.TradeController)
 local HUDController = require(script.Controllers.HUDController)
 
@@ -32,12 +34,16 @@ local CONTROLLERS: { ControllerModule } = {
 	AreaEventVisualController,
 	GalleryVisualController,
 	SalvageController,
+	SkillTreeController,
+	NudgeController,
 	TradeController,
 	HUDController,
 }
 
 Remotes.Init()
 HUDController.SetTradeToggleCallback(TradeController.Toggle)
+HUDController.SetSkillTreeToggleCallback(SkillTreeController.Toggle, SkillTreeController.Close)
+NudgeController.SetOpenSectionCallback(HUDController.OpenSection)
 
 for _, controller in ipairs(CONTROLLERS) do
 	controller.Init()

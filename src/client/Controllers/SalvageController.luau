@@ -10,9 +10,9 @@ local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 local RelicsConfig = require(ReplicatedStorage.Shared.Config.RelicsConfig)
 local RelicValueCalc = require(ReplicatedStorage.Shared.Util.RelicValueCalc)
 local DeviceController = require(script.Parent.DeviceController)
+local UITheme = require(script.Parent.Parent.Util.UITheme)
 local AudioController = require(script.Parent.AudioController)
 local StateController = require(script.Parent.StateController)
-local FeedbackController = require(script.Parent.FeedbackController)
 
 local localPlayer = Players.LocalPlayer
 
@@ -33,6 +33,8 @@ local ftueTargetPart: Part? = nil
 local guidePopupFrame: Frame? = nil
 local guidePopupTitle: TextLabel? = nil
 local guidePopupDesc: TextLabel? = nil
+local comboFrame: Frame? = nil
+local comboValueLabel: TextLabel? = nil
 local guideDismissedStep: number = 0
 local lastBeamProximityCheck = 0
 
@@ -191,148 +193,89 @@ local function buildMobileFriendlyUI(): ()
 	screenGui.Parent = playerGui
 	DeviceController.ApplyResponsiveScale(screenGui)
 
-	-- Botão principal com gradiente em camada separada para manter o texto 100% BRANCO NÍTIDO!
-	local castBtn = Instance.new("TextButton")
+	-- Botão principal Náutico Turquesa Glossy (Mobile-First + Mola elástica!)
+	local isTouch = DeviceController.IsTouchDevice()
+	local castBtn = UITheme.MakeGlossyButton(
+		screenGui,
+		"⚓  LANÇAR SONDA",
+		UITheme.Colors.CyanTop,
+		UITheme.Colors.CyanBot,
+		if isTouch then UDim2.fromOffset(168, 48) else UDim2.fromOffset(216, 54),
+		if isTouch then UDim2.new(0.5, -84, 1, -69) else UDim2.new(0.5, -108, 1, -76),
+		function()
+			if activeToken or isCastingAnim then
+				return
+			end
+			Remotes.Get("SalvageCast"):FireServer()
+		end,
+		if isTouch then 14 else 17
+	)
 	castBtn.Name = "CastButton"
-	castBtn.Size = UDim2.fromOffset(214, 54)
-	castBtn.Position = UDim2.new(0.5, -107, 1, -76)
-	castBtn.BackgroundTransparency = 1
-	castBtn.Text = ""
-	castBtn.AutoButtonColor = false
-	castBtn.Parent = screenGui
-
-	local castBg = Instance.new("Frame")
-	castBg.Name = "GradientBg"
-	castBg.Size = UDim2.fromScale(1, 1)
-	castBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	castBg.BorderSizePixel = 0
-	castBg.ZIndex = 1
-	castBg.Parent = castBtn
-
-	local castGrad = Instance.new("UIGradient")
-	castGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(2, 132, 199)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(79, 70, 229)),
-	})
-	castGrad.Rotation = 25
-	castGrad.Parent = castBg
-
-	local castCorner = Instance.new("UICorner")
-	castCorner.CornerRadius = UDim.new(1, 0)
-	castCorner.Parent = castBg
-
-	local castStroke = Instance.new("UIStroke")
-	castStroke.Color = Color3.fromRGB(186, 230, 253)
-	castStroke.Transparency = 0.15
-	castStroke.Thickness = 2
-	castStroke.Parent = castBg
-
-	local castText = Instance.new("TextLabel")
-	castText.Size = UDim2.fromScale(1, 1)
-	castText.BackgroundTransparency = 1
-	castText.Font = Enum.Font.GothamBold
-	castText.TextSize = 16
-	castText.TextColor3 = Color3.fromRGB(255, 255, 255)
-	castText.TextStrokeColor3 = Color3.fromRGB(15, 23, 42)
-	castText.TextStrokeTransparency = 0.45
-	castText.Text = "⚓  LANÇAR SONDA"
-	castText.ZIndex = 2
-	castText.Parent = castBtn
 	castButton = castBtn
 
-	castBtn.MouseEnter:Connect(function()
-		TweenService:Create(castBtn, TweenInfo.new(0.15), {
-			Size = UDim2.fromOffset(222, 56),
-			Position = UDim2.new(0.5, -111, 1, -77),
-		}):Play()
-	end)
-	castBtn.MouseLeave:Connect(function()
-		TweenService:Create(castBtn, TweenInfo.new(0.15), {
-			Size = UDim2.fromOffset(214, 54),
-			Position = UDim2.new(0.5, -107, 1, -76),
-		}):Play()
-	end)
-
-	castBtn.Activated:Connect(function()
-		if activeToken or isCastingAnim then
-			return
-		end
-		Remotes.Get("SalvageCast"):FireServer()
-	end)
-
-	-- Toast refinado abaixo do banner de clima
+	-- Toast refinado na paleta Náutica (Madeira + Latão) abaixo do clima
 	local tFrame = Instance.new("Frame")
 	tFrame.Name = "CatchToast"
-	tFrame.Size = UDim2.fromOffset(420, 42)
-	tFrame.Position = UDim2.new(0.5, -210, 0, 48)
-	tFrame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	tFrame.BackgroundTransparency = 0.12
+	tFrame.AnchorPoint = Vector2.new(0.5, 0)
+	tFrame.Size = UDim2.fromOffset(396, 44)
+	tFrame.Position = UDim2.new(0.5, 0, 0, 108)
 	tFrame.Visible = false
+	tFrame.ZIndex = 4
 	tFrame.Parent = screenGui
-	local tCorner = Instance.new("UICorner")
-	tCorner.CornerRadius = UDim.new(0, 12)
-	tCorner.Parent = tFrame
-	local tStroke = Instance.new("UIStroke")
-	tStroke.Color = Color3.fromRGB(56, 189, 248)
-	tStroke.Thickness = 1.6
-	tStroke.Parent = tFrame
+	UITheme.ApplyNauticalPanelTexture(tFrame, 12)
 	toastFrame = tFrame
-	toastStroke = tStroke
+	toastStroke = tFrame:FindFirstChildOfClass("UIStroke")
 
 	local toast = Instance.new("TextLabel")
 	toast.Size = UDim2.new(1, -20, 1, 0)
 	toast.Position = UDim2.fromOffset(10, 0)
 	toast.BackgroundTransparency = 1
-	toast.Font = Enum.Font.GothamBold
-	toast.TextSize = 14
-	toast.TextColor3 = Color3.fromRGB(248, 250, 252)
+	toast.Font = Enum.Font.FredokaOne
+	toast.TextSize = 15
+	toast.TextColor3 = UITheme.Colors.White
+	toast.ZIndex = 6
 	toast.Parent = tFrame
+	UITheme.ApplyTextStroke(toast, 1.6)
 	toastLabel = toast
 
-	-- Container Dark-Glass do Minigame 60fps
+	-- Container Náutico (Madeira + Latão + Mar Profundo) do Minigame 60fps
 	local frame = Instance.new("Frame")
 	frame.Name = "MinigameContainer"
-	frame.Size = UDim2.fromOffset(370, 118)
-	frame.Position = UDim2.new(0.5, -185, 1, -180)
-	frame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	frame.BackgroundTransparency = 0.08
+	frame.Size = UDim2.fromOffset(370, 120)
+	frame.Position = UDim2.new(0.5, -185, 1, -184)
 	frame.Visible = false
+	frame.ZIndex = 4
 	frame.Parent = screenGui
-	local frameCorner = Instance.new("UICorner")
-	frameCorner.CornerRadius = UDim.new(0, 16)
-	frameCorner.Parent = frame
-	local frameStroke = Instance.new("UIStroke")
-	frameStroke.Color = Color3.fromRGB(56, 189, 248)
-	frameStroke.Transparency = 0.25
-	frameStroke.Thickness = 1.8
-	frameStroke.Parent = frame
+	UITheme.ApplyNauticalPanelTexture(frame, 16)
 	minigameFrame = frame
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, -24, 0, 24)
 	title.Position = UDim2.fromOffset(12, 8)
 	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 13
-	title.TextColor3 = Color3.fromRGB(224, 242, 254)
+	title.Font = Enum.Font.FredokaOne
+	title.TextSize = 14
+	title.TextColor3 = UITheme.Colors.White
 	title.Text = "SEGURE A TELA / ESPAÇO PARA PUXAR!"
+	title.ZIndex = 6
 	title.Parent = frame
+	UITheme.ApplyTextStroke(title, 1.5)
 	statusLabel = title
 
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, -28, 0, 32)
 	track.Position = UDim2.fromOffset(14, 38)
-	track.BackgroundColor3 = Color3.fromRGB(22, 33, 54)
+	track.BackgroundColor3 = UITheme.Colors.CardDark
+	track.ZIndex = 6
 	track.Parent = frame
-	local trackCorner = Instance.new("UICorner")
-	trackCorner.CornerRadius = UDim.new(0, 10)
-	trackCorner.Parent = track
+	UITheme.ApplyGlossyFrame(track, 10, UITheme.Colors.BorderBrass, 1.8)
 
 	local green = Instance.new("Frame")
 	green.Size = UDim2.new(0.30, 0, 1, 0)
 	green.Position = UDim2.new(0.35, 0, 0, 0)
-	green.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
-	green.BackgroundTransparency = 0.2
+	green.BackgroundColor3 = UITheme.Colors.EmeraldTop
+	green.BackgroundTransparency = 0.15
+	green.ZIndex = 7
 	green.Parent = track
 	local greenCorner = Instance.new("UICorner")
 	greenCorner.CornerRadius = UDim.new(0, 10)
@@ -342,7 +285,8 @@ local function buildMobileFriendlyUI(): ()
 	local marker = Instance.new("Frame")
 	marker.Size = UDim2.new(0, 10, 1, 8)
 	marker.Position = UDim2.new(0.5, -5, 0, -4)
-	marker.BackgroundColor3 = Color3.fromRGB(250, 204, 21)
+	marker.BackgroundColor3 = UITheme.Colors.GoldTop
+	marker.ZIndex = 8
 	marker.Parent = track
 	local markerCorner = Instance.new("UICorner")
 	markerCorner.CornerRadius = UDim.new(1, 0)
@@ -352,44 +296,36 @@ local function buildMobileFriendlyUI(): ()
 	local progBg = Instance.new("Frame")
 	progBg.Size = UDim2.new(1, -28, 0, 14)
 	progBg.Position = UDim2.fromOffset(14, 84)
-	progBg.BackgroundColor3 = Color3.fromRGB(22, 33, 54)
+	progBg.BackgroundColor3 = UITheme.Colors.CardDark
+	progBg.ZIndex = 6
 	progBg.Parent = frame
-	local progBgCorner = Instance.new("UICorner")
-	progBgCorner.CornerRadius = UDim.new(1, 0)
-	progBgCorner.Parent = progBg
+	UITheme.ApplyGlossyFrame(progBg, 8, UITheme.Colors.BorderSubtle, 1.4)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.new(0.25, 0, 1, 0)
-	fill.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+	fill.BackgroundColor3 = UITheme.Colors.CyanTop
+	fill.ZIndex = 7
 	fill.Parent = progBg
 	local fillCorner = Instance.new("UICorner")
 	fillCorner.CornerRadius = UDim.new(1, 0)
 	fillCorner.Parent = fill
 	progressFill = fill
 
-	-- Pop-up lateral discreto de Progressão Inicial (canto superior direito, não invasivo)
+	-- Objetivo Compacto no Topo-Esquerdo (estilo "Mercúrio 1/4" — libera 100% do lado direito p/ câmera mobile!)
 	local gFrame = Instance.new("Frame")
 	gFrame.Name = "OnboardingPopup"
-	gFrame.Size = UDim2.fromOffset(238, 78)
-	gFrame.Position = UDim2.new(1, -252, 0, 126)
-	gFrame.BackgroundColor3 = Color3.fromRGB(11, 18, 32)
-	gFrame.BackgroundTransparency = 0.14
+	gFrame.Size = UDim2.fromOffset(224, 62)
+	gFrame.Position = if isTouch then UDim2.fromOffset(124, 100) else UDim2.fromOffset(14, 102)
+	gFrame.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	gFrame.BackgroundTransparency = 0.08
 	gFrame.Visible = false
 	gFrame.Parent = screenGui
-
-	local gCorner = Instance.new("UICorner")
-	gCorner.CornerRadius = UDim.new(0, 12)
-	gCorner.Parent = gFrame
-	local gStroke = Instance.new("UIStroke")
-	gStroke.Color = Color3.fromRGB(56, 189, 248)
-	gStroke.Transparency = 0.35
-	gStroke.Thickness = 1.4
-	gStroke.Parent = gFrame
+	UITheme.ApplyGlossyFrame(gFrame, 12, UITheme.Colors.BorderBrass, 2.0)
 
 	local gAccent = Instance.new("Frame")
 	gAccent.Size = UDim2.new(0, 4, 0.68, 0)
 	gAccent.Position = UDim2.new(0, 6, 0.16, 0)
-	gAccent.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
+	gAccent.BackgroundColor3 = UITheme.Colors.GoldTop
 	gAccent.BorderSizePixel = 0
 	gAccent.Parent = gFrame
 	local gaCorner = Instance.new("UICorner")
@@ -397,37 +333,38 @@ local function buildMobileFriendlyUI(): ()
 	gaCorner.Parent = gAccent
 
 	local gTitle = Instance.new("TextLabel")
-	gTitle.Size = UDim2.new(1, -44, 0, 22)
-	gTitle.Position = UDim2.fromOffset(16, 8)
+	gTitle.Size = UDim2.new(1, -40, 0, 20)
+	gTitle.Position = UDim2.fromOffset(14, 6)
 	gTitle.BackgroundTransparency = 1
 	gTitle.TextXAlignment = Enum.TextXAlignment.Left
-	gTitle.Font = Enum.Font.GothamBold
+	gTitle.Font = Enum.Font.FredokaOne
 	gTitle.TextSize = 12
-	gTitle.TextColor3 = Color3.fromRGB(125, 211, 252)
+	gTitle.TextColor3 = UITheme.Colors.GoldTop
 	gTitle.Text = ""
 	gTitle.Parent = gFrame
+	UITheme.ApplyTextStroke(gTitle, 1.3)
 
 	local gDesc = Instance.new("TextLabel")
-	gDesc.Size = UDim2.new(1, -24, 0, 40)
-	gDesc.Position = UDim2.fromOffset(16, 30)
+	gDesc.Size = UDim2.new(1, -20, 0, 32)
+	gDesc.Position = UDim2.fromOffset(14, 26)
 	gDesc.BackgroundTransparency = 1
 	gDesc.TextXAlignment = Enum.TextXAlignment.Left
 	gDesc.TextYAlignment = Enum.TextYAlignment.Top
 	gDesc.TextWrapped = true
-	gDesc.Font = Enum.Font.Gotham
-	gDesc.TextSize = 11
-	gDesc.TextColor3 = Color3.fromRGB(226, 232, 240)
+	gDesc.Font = Enum.Font.GothamMedium
+	gDesc.TextSize = 10
+	gDesc.TextColor3 = UITheme.Colors.White
 	gDesc.Text = ""
 	gDesc.Parent = gFrame
 
 	local gClose = Instance.new("TextButton")
 	gClose.Size = UDim2.fromOffset(22, 22)
-	gClose.Position = UDim2.new(1, -28, 0, 6)
+	gClose.Position = UDim2.new(1, -26, 0, 4)
 	gClose.BackgroundTransparency = 1
-	gClose.Font = Enum.Font.GothamBold
-	gClose.TextSize = 12
-	gClose.TextColor3 = Color3.fromRGB(148, 163, 184)
-	gClose.Text = "✕"
+	gClose.Font = Enum.Font.FredokaOne
+	gClose.TextSize = 13
+	gClose.TextColor3 = UITheme.Colors.Muted
+	gClose.Text = "X"
 	gClose.Parent = gFrame
 	gClose.Activated:Connect(function()
 		local prof = StateController.GetProfile()
@@ -440,6 +377,44 @@ local function buildMobileFriendlyUI(): ()
 	guidePopupFrame = gFrame
 	guidePopupTitle = gTitle
 	guidePopupDesc = gDesc
+
+	-- Contador Glossy de Combo Streak de Pescarias (não bloqueia toque de câmera!)
+	local cFrame = Instance.new("Frame")
+	cFrame.Name = "ComboStreakWidget"
+	cFrame.AnchorPoint = Vector2.new(1, 0.5)
+	cFrame.Size = UDim2.fromOffset(108, 52)
+	cFrame.Position = UDim2.new(1, -14, 0.44, 0)
+	cFrame.BackgroundColor3 = UITheme.Colors.SurfaceDark
+	cFrame.BackgroundTransparency = 0.14
+	cFrame.Active = false
+	cFrame.Visible = false
+	cFrame.Parent = screenGui
+	UITheme.ApplyGlossyFrame(cFrame, 14, UITheme.Colors.GoldTop, 2.2)
+
+	local cTop = Instance.new("TextLabel")
+	cTop.Size = UDim2.new(1, 0, 0, 18)
+	cTop.Position = UDim2.fromOffset(0, 4)
+	cTop.BackgroundTransparency = 1
+	cTop.Font = Enum.Font.FredokaOne
+	cTop.TextSize = 11
+	cTop.TextColor3 = UITheme.Colors.Muted
+	cTop.Text = "🔥 COMBO"
+	cTop.Parent = cFrame
+	UITheme.ApplyTextStroke(cTop, 1.2)
+
+	local cVal = Instance.new("TextLabel")
+	cVal.Size = UDim2.new(1, 0, 0, 28)
+	cVal.Position = UDim2.fromOffset(0, 20)
+	cVal.BackgroundTransparency = 1
+	cVal.Font = Enum.Font.FredokaOne
+	cVal.TextSize = 22
+	cVal.TextColor3 = UITheme.Colors.GoldTop
+	cVal.Text = "x2"
+	cVal.Parent = cFrame
+	UITheme.ApplyTextStroke(cVal, 2.0)
+
+	comboFrame = cFrame
+	comboValueLabel = cVal
 end
 
 local function spawnWaterSplashVFX(impactPos: Vector3, accentColor: Color3): ()
@@ -811,22 +786,44 @@ function SalvageController.Start(): ()
 		end
 		if result.Success then
 			local mutTag = if result.MutationName then `[{result.MutationName}] ` else ""
+			local pearlTag = if type(result.PearlsAwarded) == "number"
+					and result.PearlsAwarded > 0
+				then ` · +{result.PearlsAwarded}⭐`
+				else ""
 			local colorHex = RelicsConfig.RarityColors[result.Rarity]
 			showToast(
 				`✨ {mutTag}{result.Name} ({string.format("%.1fkg", result.Relic.WeightKg)}) · {RelicValueCalc.FormatNumber(
 					result.SellValue
-				)}💰`,
+				)}💰{pearlTag}`,
 				colorHex
 			)
-			FeedbackController.PlaySound("Cast", 1.1)
+			-- Atualiza Combo Streak visual (estilo Destroy Planets!)
+			if comboFrame and comboValueLabel and type(result.Combo) == "number" then
+				if result.Combo >= 2 then
+					comboValueLabel.Text = `x{result.Combo}`
+					comboFrame.Visible = true
+					comboFrame.Size = UDim2.fromOffset(118, 58)
+					TweenService:Create(
+						comboFrame,
+						TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+						{ Size = UDim2.fromOffset(108, 52) }
+					):Play()
+					AudioController.PlaySFX("ComboUp")
+				else
+					comboFrame.Visible = false
+				end
+			end
 		elseif result.Status == "Success" and type(result.Message) == "string" then
-			showToast(result.Message, "#34D399")
+			showToast(result.Message, "#4ADE80")
 		elseif result.Status == "Info" and type(result.Message) == "string" then
-			showToast(result.Message, "#38BDF8")
+			showToast(result.Message, "#2DD4BF")
 		elseif result.Status == "Error" and type(result.Message) == "string" then
-			showToast(result.Message, "#EF4444")
+			showToast(result.Message, "#FB7185")
 		elseif type(result.Reason) == "string" then
-			showToast(result.Reason, "#EF4444")
+			if result.Combo == 0 and comboFrame then
+				comboFrame.Visible = false
+			end
+			showToast(result.Reason, "#FB7185")
 		end
 	end)
 

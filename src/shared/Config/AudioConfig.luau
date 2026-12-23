@@ -13,43 +13,46 @@ export type SfxDef = {
 }
 
 -- =============================================================================
--- CONFIGURAÇÃO CENTRAL DE ÁUDIO (v0.9.1 — Música Única Equilibrada + SFX Suaves)
--- Todos os IDs são públicos oficiais do Roblox / APM (sem copyright).
+-- CONFIGURAÇÃO CENTRAL DE ÁUDIO (v1.0 — 100% IDs Verificados Creator Store / ProSoundEffects)
+-- Sem buzinas, sem tiros estourados, sem copyright.
 -- =============================================================================
 local AudioConfig = {}
 
--- Música única relaxante para todo o mundo (sem trocas discrepantes entre áreas!)
+-- Música única relaxante para todo o mundo (APM / Roblox oficial)
 AudioConfig.GlobalMusic = {
-	SoundId = "rbxassetid://1848354536", -- Tema costeiro solar calmo (APM/Roblox)
+	SoundId = "rbxassetid://1848354536",
 	Volume = 0.22,
 	PlaybackSpeed = 1.0,
 } :: TrackDef
 
--- Som contínuo suave das ondas do mar + rastro dinâmico do barco
+-- Camada contínua suave das ondas do mar + rastro dinâmico do barco (ProSoundEffects)
 AudioConfig.OceanBase = {
-	SoundId = "rbxassetid://9112765319",
-	Volume = 0.14,
-	PlaybackSpeed = 0.95,
+	SoundId = "rbxassetid://9119677305", -- ProSoundEffects Surf Ocean Wave Loop (40s)
+	Volume = 0.10,
+	PlaybackSpeed = 0.90,
 } :: TrackDef
 
 AudioConfig.BoatWake = {
-	SoundId = "rbxassetid://9112765319",
-	Volume = 0.22,
-	PlaybackSpeed = 1.25,
+	SoundId = "rbxassetid://9112854613", -- ProSoundEffects Water Splash/Flow Loop (36s)
+	Volume = 0.16,
+	PlaybackSpeed = 1.15,
 } :: TrackDef
 
--- Biblioteca de Efeitos Sonoros (SFX) normalizados e suaves (zero estouros!)
+-- Biblioteca de SFX verificados no Creator Store (ProSoundEffects + criadores verificados)
 AudioConfig.SFX = {
-	CastWhoosh = { SoundId = "rbxassetid://9119713951", Volume = 0.24, Pitch = 1.15 },
-	WaterSplash = { SoundId = "rbxassetid://142431247", Volume = 0.28, Pitch = 1.05 }, -- Splash aquático suave!
-	BiteAlert = { SoundId = "rbxassetid://9119720940", Volume = 0.28, Pitch = 1.25 },
-	CatchCommon = { SoundId = "rbxassetid://9119707213", Volume = 0.26, Pitch = 1.05 },
-	CatchRare = { SoundId = "rbxassetid://9120386436", Volume = 0.32, Pitch = 1.08 },
-	CatchMythic = { SoundId = "rbxassetid://9120386860", Volume = 0.36, Pitch = 1.0 },
-	Purchase = { SoundId = "rbxassetid://9119713951", Volume = 0.28, Pitch = 1.32 },
-	CoinGain = { SoundId = "rbxassetid://9119720940", Volume = 0.24, Pitch = 1.12 },
-	CargoTransfer = { SoundId = "rbxassetid://9114127078", Volume = 0.26, Pitch = 1.0 },
-	Error = { SoundId = "rbxassetid://9119707213", Volume = 0.20, Pitch = 0.68 },
+	CastWhoosh = { SoundId = "rbxassetid://9120972321", Volume = 0.26, Pitch = 1.15 }, -- ProSoundEffects Wood Whoosh
+	WaterSplash = { SoundId = "rbxassetid://9125702803", Volume = 0.28, Pitch = 1.05 }, -- ProSoundEffects Shallow Water Splash
+	BiteAlert = { SoundId = "rbxassetid://132410977371284", Volume = 0.30, Pitch = 1.18 }, -- Sparkle Chime
+	CatchCommon = { SoundId = "rbxassetid://96659579913194", Volume = 0.30, Pitch = 1.05 }, -- PathComplete Chime
+	CatchRare = { SoundId = "rbxassetid://85188102085028", Volume = 0.34, Pitch = 1.05 }, -- LevelUp Sparkle Chime
+	CatchMythic = { SoundId = "rbxassetid://120005759558278", Volume = 0.38, Pitch = 1.0 }, -- Milestone Fanfare
+	Purchase = { SoundId = "rbxassetid://1169806635", Volume = 0.30, Pitch = 1.12 }, -- Coin Collect SFX
+	CoinGain = { SoundId = "rbxassetid://1169806635", Volume = 0.26, Pitch = 1.0 }, -- Coin Collect SFX
+	CargoTransfer = { SoundId = "rbxassetid://9120873789", Volume = 0.32, Pitch = 1.05 }, -- ProSoundEffects Wooden Chest
+	UIClick = { SoundId = "rbxassetid://17779566040", Volume = 0.20, Pitch = 1.10 }, -- Minimal Pop Click UI
+	SkillUnlock = { SoundId = "rbxassetid://98646737427339", Volume = 0.32, Pitch = 1.05 }, -- Objective Complete Chime
+	ComboUp = { SoundId = "rbxassetid://135385970610304", Volume = 0.26, Pitch = 1.12 }, -- Twinkle Sparkle
+	Error = { SoundId = "rbxassetid://17779566040", Volume = 0.22, Pitch = 0.52 }, -- Soft low pop (não irrita!)
 } :: { [string]: SfxDef }
 
 return AudioConfig
