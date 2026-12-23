@@ -10,6 +10,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local ZonesConfig = require(ReplicatedStorage.Shared.Config.ZonesConfig)
 local AudioController = require(script.Parent.AudioController)
+local CutsceneController = require(script.Parent.CutsceneController)
+local WeatherVisualController = require(script.Parent.WeatherVisualController)
 local UITheme = require(script.Parent.Parent.Util.UITheme)
 local DeviceController = require(script.Parent.DeviceController)
 local StateController = require(script.Parent.StateController)
@@ -215,14 +217,52 @@ local function buildExplorationOverlay(): ()
 end
 
 local function showBiomeTransition(zone: ZonesConfig.ZoneDef): ()
-	-- Crossfade gradual de 2.5s na música e ambiência ao cruzar o portal do bioma!
+	-- Crossfade gradual de 2.5s no som ambiente + eco real (Reverb/EQ) + água e clima locais por bioma!
 	AudioController.SetBiome(zone.Id)
+
+	local tweenInfo = TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+
+	-- Água muda suavemente APENAS no cliente deste jogador (cada bioma tem seu próprio mar!)
+	TweenService:Create(workspace.Terrain, tweenInfo, {
+		WaterColor = Color3.fromHex(zone.WaterColorHex),
+		WaterTransparency = if zone.Id == "VolcanicCaldera"
+			then 0.42
+			elseif zone.Id == "AbyssalTrench" or zone.Id == "AstralSanctuary" then 0.48
+			else 0.62,
+	}):Play()
 
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmo then
-		TweenService:Create(atmo, TweenInfo.new(2.0, Enum.EasingStyle.Sine), {
+		local targetDensity = if zone.Id == "CoralReef"
+			then 0.34
+			elseif zone.Id == "VolcanicCaldera" then 0.36
+			elseif zone.Id == "AbyssalTrench" or zone.Id == "AstralSanctuary" then 0.38
+			else 0.25
+		TweenService:Create(atmo, tweenInfo, {
 			Color = Color3.fromHex(zone.AtmosphereColorHex),
 			Decay = Color3.fromHex(zone.AtmosphereDecayHex),
+			Density = targetDensity,
+		}):Play()
+	end
+
+	-- Em clima normal (Clear), cada bioma assume sua iluminação e horário próprios (Havaí vs Caverna Escura vs Eclipse!)
+	if WeatherVisualController.IsClearWeather() then
+		local isCavernDark = zone.Id == "CoralReef"
+			or zone.Id == "AbyssalTrench"
+			or zone.Id == "AstralSanctuary"
+		TweenService:Create(Lighting, tweenInfo, {
+			ClockTime = zone.ClockTime,
+			Brightness = if zone.Id == "CoralReef"
+				then 1.45
+				elseif zone.Id == "VolcanicCaldera" then 2.05
+				elseif isCavernDark then 1.15
+				else 2.55,
+			Ambient = if zone.Id == "CoralReef"
+				then Color3.fromRGB(26, 48, 56)
+				elseif zone.Id == "VolcanicCaldera" then Color3.fromRGB(84, 46, 32)
+				elseif zone.Id == "AbyssalTrench" then Color3.fromRGB(28, 22, 52)
+				elseif zone.Id == "AstralSanctuary" then Color3.fromRGB(42, 18, 54)
+				else Color3.fromRGB(98, 86, 94),
 		}):Play()
 	end
 
@@ -275,9 +315,25 @@ local function syncGatesAndSecrets(): ()
 				local unlocked = type(zoneId) == "string"
 					and profile.Progression.UnlockedZones[zoneId] == true
 				gate.CanCollide = not unlocked
-				TweenService:Create(gate, TweenInfo.new(0.6), {
-					Transparency = if unlocked then 0.94 else 0.25,
-				}):Play()
+				gate.Transparency = 1 -- Barreira lógica invisível; visual fica nos Portões Físicos 3D!
+
+				-- Sincroniza os Portões Físicos 3D articulados (sem brigar se a Cutscene de 4s estiver rodando!)
+				local doorsFolder = gate:FindFirstChild("PhysicalDoors")
+				if
+					doorsFolder
+					and (type(zoneId) ~= "string" or not CutsceneController.IsAnimatingZone(zoneId))
+				then
+					for _, doorPart in ipairs(doorsFolder:GetChildren()) do
+						if doorPart:IsA("BasePart") then
+							local attrName = if unlocked then "OpenCF" else "ClosedCF"
+							local targetCF = doorPart:GetAttribute(attrName)
+							doorPart.CanCollide = not unlocked
+							if typeof(targetCF) == "CFrame" then
+								doorPart.CFrame = targetCF
+							end
+						end
+					end
+				end
 
 				local prompt = gate:FindFirstChild("GateUnlockPrompt", true)
 				if prompt and prompt:IsA("ProximityPrompt") then
@@ -299,10 +355,17 @@ local function syncGatesAndSecrets(): ()
 		for _, node in ipairs(secrets:GetChildren()) do
 			local secretId = string.gsub(node.Name, "^Secret_", "")
 			local isFound = foundMap[secretId] == true
-			local orb = node:FindFirstChild("ArtifactOrb")
+			local visual = node:FindFirstChild("ArtifactVisual")
 			local plinth = node:FindFirstChild("Plinth")
-			if orb and orb:IsA("BasePart") then
-				orb.Transparency = if isFound then 0.68 else 0.05
+			if visual and visual:IsA("BasePart") then
+				local glint = visual:FindFirstChild("SecretGlint")
+				if glint and glint:IsA("ParticleEmitter") then
+					glint.Enabled = not isFound
+				end
+				local light = visual:FindFirstChildOfClass("PointLight")
+				if light then
+					light.Enabled = not isFound
+				end
 			end
 			local prompt = if plinth then plinth:FindFirstChild("SecretPrompt") else nil
 			if prompt and prompt:IsA("ProximityPrompt") then

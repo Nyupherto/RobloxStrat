@@ -47,6 +47,10 @@ local function setupBoatCollisionGroups(): ()
 			false
 		)
 	end)
+	-- Evita que o avatar sentado (CollisionGroup Default) colida na barreira server-side do portão!
+	pcall(function()
+		PhysicsService:CollisionGroupSetCollidable("Default", GATE_COLLISION_GROUP, false)
+	end)
 end
 
 local activeBoats: { [Player]: ActiveBoat } = {}
@@ -207,6 +211,7 @@ end
 local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF: CFrame): ActiveBoat
 	local model = Instance.new("Model")
 	model.Name = `Boat_{player.UserId}`
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("OwnerUserId", player.UserId)
 	model:SetAttribute("BoatId", def.Id)
 	CollectionService:AddTag(model, BOAT_TAG)
@@ -216,15 +221,16 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	local accentColor = Color3.fromHex(def.AccentColorHex)
 	local sz = def.DeckSize
 
-	-- Casco principal (PrimaryPart com física suave sobre a água)
-	local hull = Instance.new("Part")
-	hull.Name = "Hull"
-	hull.Size = Vector3.new(sz.X, sz.Y + 0.8, sz.Z)
-	hull.CFrame = spawnCF
-	hull.Color = hullColor
-	hull.Material = if def.Id == "WoodSkiff"
+	-- Casco principal (PrimaryPart com física estável sobre a água)
+	local hullMat = if def.Id == "WoodSkiff" or def.Id == "ObsidianShip"
 		then Enum.Material.WoodPlanks
 		else Enum.Material.SmoothPlastic
+	local hull = Instance.new("Part")
+	hull.Name = "Hull"
+	hull.Size = Vector3.new(sz.X, sz.Y + 0.85, sz.Z)
+	hull.CFrame = spawnCF
+	hull.Color = hullColor
+	hull.Material = hullMat
 	hull.TopSurface = Enum.SurfaceType.Smooth
 	hull.BottomSurface = Enum.SurfaceType.Smooth
 	hull.CustomPhysicalProperties = PhysicalProperties.new(0.45, 0.3, 0.1, 1, 1)
@@ -232,86 +238,357 @@ local function buildBoatModel(player: Player, def: BoatsConfig.BoatDef, spawnCF:
 	CollectionService:AddTag(hull, BOAT_TAG)
 	model.PrimaryPart = hull
 
+	-- Helper enxuto para peças esculpidas soldadas ao casco (sem peso extra na física!)
+	local function addBoatPart(
+		name: string,
+		size: Vector3,
+		offsetCF: CFrame,
+		color: Color3,
+		mat: Enum.Material,
+		canCollide: boolean?,
+		shape: Enum.PartType?,
+		transparency: number?,
+		isWedge: boolean?
+	): BasePart
+		local p: BasePart = if isWedge then Instance.new("WedgePart") else Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = spawnCF * offsetCF
+		p.Color = color
+		p.Material = mat
+		p.Transparency = transparency or 0
+		p.CanCollide = if canCollide ~= nil then canCollide else false
+		p.Massless = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		if not isWedge and shape and p:IsA("Part") then
+			p.Shape = shape
+		end
+		p.Parent = model
+		if p.CanCollide then
+			CollectionService:AddTag(p, BOAT_TAG)
+		end
+		weldParts(hull, p)
+		return p
+	end
+
+	local deckTopY = (sz.Y + 0.85) * 0.5
+	local halfX = sz.X * 0.5
+	local halfZ = sz.Z * 0.5
+
 	-- Deque superior antiderrapante (onde o jogador pode ficar de pé e lançar a sonda!)
-	local deck = Instance.new("Part")
-	deck.Name = "Deck"
-	deck.Size = Vector3.new(sz.X - 0.6, 0.45, sz.Z - 0.8)
-	deck.CFrame = spawnCF * CFrame.new(0, (sz.Y + 0.8) * 0.5 + 0.15, 0)
-	deck.Color = deckColor
-	deck.Material = if def.Id == "WoodSkiff" then Enum.Material.WoodPlanks else Enum.Material.Marble
-	deck.Massless = true
-	deck.Parent = model
-	CollectionService:AddTag(deck, BOAT_TAG)
-	weldParts(hull, deck)
+	addBoatPart(
+		"Deck",
+		Vector3.new(sz.X - 0.5, 0.36, sz.Z - 0.6),
+		CFrame.new(0, deckTopY + 0.12, 0),
+		deckColor,
+		if def.Id == "CoralSpeedboat" then Enum.Material.SmoothPlastic else Enum.Material.WoodPlanks,
+		true
+	)
 
-	-- Proa afilada em cunha (WedgePart apontando para -Z)
-	local bow = Instance.new("WedgePart")
-	bow.Name = "Bow"
-	bow.Size = Vector3.new(sz.X * 0.86, sz.Y + 0.9, sz.Z * 0.30)
-	bow.CFrame = spawnCF
-		* CFrame.new(0, 0.15, -sz.Z * 0.5 - sz.Z * 0.14)
-		* CFrame.Angles(0, math.rad(180), 0)
-	bow.Color = hullColor
-	bow.Material = hull.Material
-	bow.Massless = true
-	bow.Parent = model
-	CollectionService:AddTag(bow, BOAT_TAG)
-	weldParts(hull, bow)
-
-	-- Bordas laterais (gunwales) + friso luminoso de acento
+	-- Proa afilada em V real (duas chapas anguladas + quilha central + bico integrado, zero cunha solta!)
+	local bowLen = sz.Z * 0.34
 	for _, side in ipairs({ -1, 1 }) do
-		local rail = Instance.new("Part")
-		rail.Name = if side < 0 then "LeftRail" else "RightRail"
-		rail.Size = Vector3.new(0.55, 1.15, sz.Z)
-		rail.CFrame = spawnCF * CFrame.new(side * (sz.X * 0.5 - 0.25), (sz.Y + 0.8) * 0.5 + 0.5, 0)
-		rail.Color = hullColor
-		rail.Material = hull.Material
-		rail.Massless = true
-		rail.Parent = model
-		CollectionService:AddTag(rail, BOAT_TAG)
-		weldParts(hull, rail)
+		addBoatPart(
+			if side < 0 then "BowPort" else "BowStarboard",
+			Vector3.new(0.7, sz.Y + 1.05, bowLen),
+			CFrame.new(side * (halfX * 0.48), 0.12, -halfZ - bowLen * 0.38)
+				* CFrame.Angles(0, math.rad(side * -26), 0),
+			hullColor,
+			hullMat,
+			true
+		)
+	end
+	addBoatPart(
+		"BowDeckTriangle",
+		Vector3.new(sz.X * 0.72, 0.35, bowLen * 0.85),
+		CFrame.new(0, deckTopY + 0.12, -halfZ - bowLen * 0.32),
+		deckColor,
+		Enum.Material.WoodPlanks,
+		true
+	)
+	addBoatPart(
+		"BowKeel",
+		Vector3.new(0.65, sz.Y + 1.2, bowLen * 0.9),
+		CFrame.new(0, 0.08, -halfZ - bowLen * 0.48) * CFrame.Angles(math.rad(-14), 0, 0),
+		Color3.fromRGB(224, 178, 84),
+		Enum.Material.Metal,
+		false
+	)
 
-		local trim = Instance.new("Part")
-		trim.Name = "AccentTrim"
-		trim.Size = Vector3.new(0.22, 0.26, sz.Z * 0.92)
-		trim.CFrame = spawnCF * CFrame.new(side * (sz.X * 0.5 + 0.05), 0.35, 0)
-		trim.Color = accentColor
-		trim.Material = Enum.Material.Neon
-		trim.CanCollide = false
-		trim.Massless = true
-		trim.Parent = model
-		weldParts(hull, trim)
+	-- Bordas laterais (gunwales) com acabamento superior de madeira/latão + friso de acento
+	for _, side in ipairs({ -1, 1 }) do
+		addBoatPart(
+			if side < 0 then "LeftRail" else "RightRail",
+			Vector3.new(0.55, 1.15, sz.Z + 0.2),
+			CFrame.new(side * (halfX - 0.25), deckTopY + 0.52, 0),
+			hullColor,
+			hullMat,
+			true
+		)
+		addBoatPart(
+			"GunwaleCap",
+			Vector3.new(0.74, 0.24, sz.Z + 0.4),
+			CFrame.new(side * (halfX - 0.25), deckTopY + 1.15, 0),
+			Color3.fromRGB(168, 122, 62),
+			Enum.Material.WoodPlanks,
+			false
+		)
+		addBoatPart(
+			"AccentTrim",
+			Vector3.new(0.18, 0.22, sz.Z * 0.88),
+			CFrame.new(side * (halfX + 0.04), 0.25, 0),
+			accentColor,
+			Enum.Material.Neon,
+			false
+		)
+	end
+	-- Popa fechada
+	addBoatPart(
+		"SternTransom",
+		Vector3.new(sz.X, 1.25, 0.6),
+		CFrame.new(0, deckTopY + 0.56, halfZ - 0.2),
+		hullColor,
+		hullMat,
+		true
+	)
+
+	-- =========================================================================
+	-- SILHUETAS EXCLUSIVAS ESCULPIDAS POR MODELO DE EMBARCAÇÃO!
+	-- =========================================================================
+	if def.Id == "WoodSkiff" then
+		-- Bote do Pescador: bancos de tábuas, remos presos nas laterais e poste de lampião de latão!
+		addBoatPart(
+			"FrontBench",
+			Vector3.new(sz.X - 1.2, 0.28, 1.35),
+			CFrame.new(0, deckTopY + 0.65, -halfZ * 0.45),
+			Color3.fromRGB(142, 94, 52),
+			Enum.Material.WoodPlanks,
+			false
+		)
+		for _, side in ipairs({ -1, 1 }) do
+			-- Remo de madeira preso na borda
+			addBoatPart(
+				"OarShaft",
+				Vector3.new(0.22, 0.22, 6.2),
+				CFrame.new(side * (halfX + 0.12), deckTopY + 1.25, 0.6),
+				Color3.fromRGB(164, 114, 66),
+				Enum.Material.Wood,
+				false
+			)
+			addBoatPart(
+				"OarBlade",
+				Vector3.new(0.16, 0.72, 1.8),
+				CFrame.new(side * (halfX + 0.14), deckTopY + 1.25, 3.6),
+				Color3.fromRGB(186, 134, 78),
+				Enum.Material.Wood,
+				false
+			)
+		end
+		addBoatPart(
+			"LanternPost",
+			Vector3.new(0.26, 2.8, 0.26),
+			CFrame.new(0, deckTopY + 1.5, -halfZ - 0.9),
+			Color3.fromRGB(182, 138, 62),
+			Enum.Material.Metal,
+			false
+		)
+	elseif def.Id == "CoralSpeedboat" then
+		-- Lancha Coralina: para-brisa panorâmico turquesa, console de comando, volante e 2 motores de popa!
+		addBoatPart(
+			"HelmConsole",
+			Vector3.new(3.2, 1.8, 2.0),
+			CFrame.new(0, deckTopY + 1.05, -2.0),
+			Color3.fromRGB(241, 245, 249),
+			Enum.Material.SmoothPlastic,
+			false
+		)
+		addBoatPart(
+			"WindshieldCenter",
+			Vector3.new(sz.X - 1.6, 1.8, 0.26),
+			CFrame.new(0, deckTopY + 2.2, -2.9) * CFrame.Angles(math.rad(-28), 0, 0),
+			Color3.fromRGB(45, 212, 191),
+			Enum.Material.Glass,
+			false,
+			nil,
+			0.38
+		)
+		addBoatPart(
+			"SteeringWheel",
+			Vector3.new(0.24, 1.35, 1.35),
+			CFrame.new(0, deckTopY + 1.8, -1.0) * CFrame.Angles(0, math.rad(90), math.rad(18)),
+			Color3.fromRGB(30, 41, 59),
+			Enum.Material.Metal,
+			false,
+			Enum.PartType.Cylinder
+		)
+		for _, mx in ipairs({ -1.6, 1.6 }) do
+			addBoatPart(
+				"OutboardMotor",
+				Vector3.new(1.25, 2.1, 1.6),
+				CFrame.new(mx, deckTopY + 0.65, halfZ + 0.75),
+				Color3.fromRGB(30, 41, 59),
+				Enum.Material.Metal,
+				false
+			)
+			addBoatPart(
+				"MotorTrim",
+				Vector3.new(1.3, 0.35, 1.1),
+				CFrame.new(mx, deckTopY + 1.4, halfZ + 0.75),
+				accentColor,
+				Enum.Material.Neon,
+				false
+			)
+		end
+	elseif def.Id == "ObsidianShip" then
+		-- Caravela de Obsidiana: gurupés frontal, mastro central, vela estufada, cesto da gávea e cabine de popa!
+		addBoatPart(
+			"Bowsprit",
+			Vector3.new(0.55, 0.55, 7.5),
+			CFrame.new(0, deckTopY + 1.7, -halfZ - 3.2) * CFrame.Angles(math.rad(16), 0, 0),
+			Color3.fromRGB(68, 42, 26),
+			Enum.Material.WoodPlanks,
+			false
+		)
+		addBoatPart(
+			"MainMast",
+			Vector3.new(13.5, 0.95, 0.95),
+			CFrame.new(0, deckTopY + 6.8, -1.8) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(72, 46, 28),
+			Enum.Material.Wood,
+			false,
+			Enum.PartType.Cylinder
+		)
+		addBoatPart(
+			"YardArm",
+			Vector3.new(0.55, 9.8, 0.55),
+			CFrame.new(0, deckTopY + 10.6, -2.2) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(72, 46, 28),
+			Enum.Material.Wood,
+			false,
+			Enum.PartType.Cylinder
+		)
+		addBoatPart(
+			"MainSail",
+			Vector3.new(9.2, 6.2, 0.25),
+			CFrame.new(0, deckTopY + 7.5, -2.55) * CFrame.Angles(math.rad(-6), 0, 0),
+			Color3.fromRGB(168, 44, 34),
+			Enum.Material.Fabric,
+			false
+		)
+		addBoatPart(
+			"CrowsNest",
+			Vector3.new(1.2, 2.6, 2.6),
+			CFrame.new(0, deckTopY + 12.6, -1.8) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(88, 56, 32),
+			Enum.Material.WoodPlanks,
+			false,
+			Enum.PartType.Cylinder
+		)
+		addBoatPart(
+			"SternCabin",
+			Vector3.new(sz.X - 1.4, 3.2, 4.6),
+			CFrame.new(0, deckTopY + 1.75, halfZ - 2.6),
+			Color3.fromRGB(48, 32, 24),
+			Enum.Material.WoodPlanks,
+			false
+		)
+		for _, px in ipairs({ -2.2, 0, 2.2 }) do
+			addBoatPart(
+				"CabinPorthole",
+				Vector3.new(0.2, 1.0, 1.0),
+				CFrame.new(px, deckTopY + 2.1, halfZ - 0.25) * CFrame.Angles(0, math.rad(90), 0),
+				Color3.fromRGB(251, 146, 60),
+				Enum.Material.Neon,
+				false,
+				Enum.PartType.Cylinder
+			)
+		end
+	else
+		-- Iate Astral: superestrutura de 2 deques com ponte panorâmica de vidro e arco radar celestial!
+		addBoatPart(
+			"YachtCabinBase",
+			Vector3.new(sz.X - 1.8, 3.6, 8.8),
+			CFrame.new(0, deckTopY + 1.95, 2.4),
+			Color3.fromRGB(241, 245, 249),
+			Enum.Material.SmoothPlastic,
+			false
+		)
+		addBoatPart(
+			"YachtBridgeGlass",
+			Vector3.new(sz.X - 1.5, 2.0, 6.2),
+			CFrame.new(0, deckTopY + 2.35, 0.8),
+			Color3.fromRGB(30, 27, 75),
+			Enum.Material.Glass,
+			false,
+			nil,
+			0.28
+		)
+		addBoatPart(
+			"FlybridgeDeck",
+			Vector3.new(sz.X - 2.2, 0.55, 7.6),
+			CFrame.new(0, deckTopY + 4.0, 2.6),
+			Color3.fromRGB(248, 250, 252),
+			Enum.Material.SmoothPlastic,
+			false
+		)
+		addBoatPart(
+			"RadarArch",
+			Vector3.new(sz.X - 2.0, 0.65, 1.2),
+			CFrame.new(0, deckTopY + 7.2, 3.6),
+			Color3.fromRGB(224, 178, 84),
+			Enum.Material.Metal,
+			false
+		)
+		for _, sx in ipairs({ -(halfX - 1.6), halfX - 1.6 }) do
+			addBoatPart(
+				"RadarArchLeg",
+				Vector3.new(0.55, 3.3, 0.9),
+				CFrame.new(sx, deckTopY + 5.6, 3.6) * CFrame.Angles(math.rad(-14), 0, 0),
+				Color3.fromRGB(241, 245, 249),
+				Enum.Material.SmoothPlastic,
+				false
+			)
+		end
+		addBoatPart(
+			"AstralOrbMast",
+			Vector3.new(1.5, 1.5, 1.5),
+			CFrame.new(0, deckTopY + 8.3, 3.6),
+			accentColor,
+			Enum.Material.Neon,
+			false,
+			Enum.PartType.Ball
+		)
 	end
 
 	-- Lanterna / Farol de proa
-	local lantern = Instance.new("Part")
-	lantern.Name = "BowLantern"
-	lantern.Shape = Enum.PartType.Ball
-	lantern.Size = Vector3.new(0.9, 0.9, 0.9)
-	lantern.CFrame = spawnCF * CFrame.new(0, (sz.Y + 0.8) * 0.5 + 1.15, -sz.Z * 0.5 - 0.6)
-	lantern.Color = accentColor
-	lantern.Material = Enum.Material.Neon
-	lantern.CanCollide = false
-	lantern.Massless = true
-	lantern.Parent = model
-	weldParts(hull, lantern)
+	local lantern = addBoatPart(
+		"BowLantern",
+		Vector3.new(0.85, 0.85, 0.85),
+		CFrame.new(0, deckTopY + (if def.Id == "WoodSkiff" then 2.9 else 1.25), -halfZ - 0.9),
+		accentColor,
+		Enum.Material.Neon,
+		false,
+		Enum.PartType.Ball
+	)
 
 	local bowLight = Instance.new("PointLight")
 	bowLight.Color = accentColor
-	bowLight.Range = 22
-	bowLight.Brightness = 1.1
+	bowLight.Range = 24
+	bowLight.Brightness = 1.15
 	bowLight.Parent = lantern
 
 	-- Emissor de espuma traseira (rastro dinâmico quando em movimento)
-	local wakePart = Instance.new("Part")
-	wakePart.Name = "WakeEmitterPart"
-	wakePart.Size = Vector3.new(sz.X * 0.7, 0.4, 0.6)
-	wakePart.CFrame = spawnCF * CFrame.new(0, 0, sz.Z * 0.52)
-	wakePart.Transparency = 1
-	wakePart.CanCollide = false
-	wakePart.Massless = true
-	wakePart.Parent = model
-	weldParts(hull, wakePart)
+	local wakePart = addBoatPart(
+		"WakeEmitterPart",
+		Vector3.new(sz.X * 0.7, 0.4, 0.6),
+		CFrame.new(0, 0, halfZ + 0.35),
+		Color3.fromRGB(255, 255, 255),
+		Enum.Material.SmoothPlastic,
+		false,
+		nil,
+		1
+	)
 
 	local wake = Instance.new("ParticleEmitter")
 	wake.Color = ColorSequence.new(Color3.fromRGB(224, 242, 254), accentColor)
@@ -795,8 +1072,8 @@ function BoatService.Start(): ()
 					flatDir = Vector3.new(0, 0, -1)
 				end
 
-				-- Barreira lógica por jogador no servidor: bloqueia bioma trancado e libera bioma desbloqueado!
-				local probeDist = math.max(14, math.abs(targetSpeed) * 0.35)
+				-- Barreira lógica por jogador no servidor: mede na proa real do barco (sem frear 30 studs antes!)
+				local probeDist = math.max(8, boat.Def.DeckSize.Z * 0.5 + 3.5)
 				local probeDir = if targetSpeed >= 0 then flatDir else -flatDir
 				local nextPos = boat.Hull.Position + probeDir * probeDist
 				local nextZone = ZonesConfig.GetZoneAtPosition(nextPos)

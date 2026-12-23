@@ -40,24 +40,35 @@ function ExplorationService.TryUnlockZone(player: Player, zoneId: string): boole
 		end
 	end
 
+	if zone.RequiredLevel > 1 and (data.Progression.Level or 1) < zone.RequiredLevel then
+		Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.9 })
+		Remotes.Get("SalvageResult"):FireClient(player, {
+			Status = "Error",
+			Message = `🔒 {zone.Name} exige Nível {zone.RequiredLevel} (você está no Nv.{data.Progression.Level or 1}).`,
+		})
+		return false
+	end
+
 	if zone.RequiredSecrets > 0 then
 		local found = DataService.CountSecrets(player)
 		if found < zone.RequiredSecrets then
 			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.9 })
 			Remotes.Get("SalvageResult"):FireClient(player, {
-				Success = false,
-				Reason = `🧭 Selo Astral exige {zone.RequiredSecrets} Segredos (você tem {found}/{ExplorationConfig.TotalSecrets}).`,
+				Status = "Error",
+				Message = `🧭 {zone.Name} exige {zone.RequiredSecrets} Segredos (você tem {found}/{ExplorationConfig.TotalSecrets}).`,
 			})
 			return false
 		end
-	elseif zone.UnlockCost > 0 then
+	end
+
+	if zone.UnlockCost > 0 then
 		if
 			not DataService.SpendCurrency(player, "Coins", zone.UnlockCost, "UnlockZone", zone.Id)
 		then
 			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Error", Intensity = 0.9 })
 			Remotes.Get("SalvageResult"):FireClient(player, {
-				Success = false,
-				Reason = `💰 Moedas insuficientes! Custo do portão: {zone.UnlockCost} moedas.`,
+				Status = "Error",
+				Message = `💰 Moedas insuficientes! Custo do portão: {zone.UnlockCost} moedas.`,
 			})
 			return false
 		end
@@ -67,6 +78,7 @@ function ExplorationService.TryUnlockZone(player: Player, zoneId: string): boole
 	DataService.SetTutorialStep(player, 6)
 	DataService.SyncSection(player, "Progression")
 	Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 1.2 })
+	Remotes.Get("GateCutscene"):FireClient(player, zone.Id)
 	Remotes.Get("SalvageResult"):FireClient(player, {
 		Status = "Success",
 		Message = `🔓 Portão aberto: {zone.Name}! Boa navegação!`,
@@ -110,7 +122,15 @@ local function tryCollectSecret(player: Player, secretId: string): ()
 	if not root or not root:IsA("BasePart") then
 		return
 	end
-	if (root.Position - secret.Position).Magnitude > 24 then
+	local targetPos = secret.Position
+	local world = workspace:FindFirstChild("AbyssalWorld")
+	local secFolder = if world then world:FindFirstChild("ExplorationSecrets") else nil
+	local node = if secFolder then secFolder:FindFirstChild(`Secret_{secret.Id}`) else nil
+	local plinth = if node then node:FindFirstChild("Plinth") else nil
+	if plinth and plinth:IsA("BasePart") then
+		targetPos = plinth.Position
+	end
+	if (root.Position - targetPos).Magnitude > 24 then
 		return
 	end
 

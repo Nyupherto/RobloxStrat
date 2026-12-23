@@ -21,6 +21,7 @@ export type SkillNodeDef = {
 		MutationBonus: number?,
 		WeightBonus: number?,
 		LuckBonus: number?,
+		OxygenBonusSeconds: number?,
 	},
 }
 
@@ -34,6 +35,7 @@ export type SkillBonuses = {
 	MutationBonus: number,
 	WeightBonus: number,
 	LuckBonus: number,
+	OxygenBonusSeconds: number,
 }
 
 local NODES: { SkillNodeDef } = {
@@ -290,6 +292,32 @@ local NODES: { SkillNodeDef } = {
 		ColorHex = "#F43F5E",
 		Effects = { LuckBonus = 0.40, SellValueMult = 0.15 },
 	},
+	{
+		Id = "DiveLung1",
+		Name = "Fôlego de Mergulhador I",
+		Icon = "🫧",
+		Description = "+12s de Fôlego submerso p/ explorar grutas no fundo do mar!",
+		Branch = "Navigation",
+		Q = 2,
+		R = -2,
+		ParentId = "BoatSpeed1",
+		CostPearls = 3,
+		ColorHex = "#38BDF8",
+		Effects = { OxygenBonusSeconds = 12 },
+	},
+	{
+		Id = "DiveLung2",
+		Name = "Pulmões Abissais II",
+		Icon = "🤿",
+		Description = "+20s extras de Fôlego submerso + 8% sorte em mergulhos!",
+		Branch = "Navigation",
+		Q = 3,
+		R = -2,
+		ParentId = "DiveLung1",
+		CostPearls = 8,
+		ColorHex = "#0EA5E9",
+		Effects = { OxygenBonusSeconds = 20, LuckBonus = 0.08 },
+	},
 }
 
 local BY_ID: { [string]: SkillNodeDef } = {}
@@ -314,6 +342,7 @@ function SkillTreeConfig.ComputeBonuses(unlocked: { [string]: boolean }?): Skill
 		MutationBonus = 0,
 		WeightBonus = 0,
 		LuckBonus = 0,
+		OxygenBonusSeconds = 0,
 	}
 	if not unlocked then
 		return result
@@ -349,6 +378,9 @@ function SkillTreeConfig.ComputeBonuses(unlocked: { [string]: boolean }?): Skill
 				end
 				if fx.LuckBonus then
 					result.LuckBonus += fx.LuckBonus
+				end
+				if fx.OxygenBonusSeconds then
+					result.OxygenBonusSeconds += fx.OxygenBonusSeconds
 				end
 			end
 		end

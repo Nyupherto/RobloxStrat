@@ -848,7 +848,26 @@ local function handleHoldRelic(player: Player, guid: unknown): ()
 	DataService.SyncSection(player, "Inventory")
 end
 
-local function handleShopAction(player: Player, action: unknown, payload: unknown): ()
+local function isNearMerchant(player: Player): boolean
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local world = workspace:FindFirstChild("AbyssalWorld")
+	local merchant = if world then world:FindFirstChild("MerchantStand") else nil
+	if merchant and merchant:IsA("BasePart") then
+		return (root.Position - merchant.Position).Magnitude <= 30
+	end
+	return (root.Position - Vector3.new(-25, 5, 10)).Magnitude <= 32
+end
+
+local function handleShopAction(
+	player: Player,
+	action: unknown,
+	payload: unknown,
+	fromMerchantNpc: boolean?
+): ()
 	if not RateLimiter.Check(player, "ShopAction", 0.2) then
 		return
 	end
@@ -865,6 +884,18 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 	local vipMult = (if hasPass(player, "VIP") then 1.2 else 1.0) * (1 + skillBonuses.SellValueMult)
 
 	if action == "SellOne" and type(payload) == "string" then
+		if
+			not fromMerchantNpc
+			and not isNearMerchant(player)
+			and not hasPass(player, "RemoteSell")
+		then
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "RequireRemoteSell",
+				PassKey = "RemoteSell",
+				Message = "⛵ Volte ao Mercador do Porto p/ vender grátis ou desbloqueie o Mercador Portátil!",
+			})
+			return
+		end
 		local relic = data.Inventory.Relics[payload]
 		if not relic or relic.Locked then
 			return
@@ -875,6 +906,18 @@ local function handleShopAction(player: Player, action: unknown, payload: unknow
 			Remotes.Get("FeedbackCue"):FireClient(player, { Kind = "Purchase", Intensity = 0.8 })
 		end
 	elseif action == "SellAllUnlocked" then
+		if
+			not fromMerchantNpc
+			and not isNearMerchant(player)
+			and not hasPass(player, "RemoteSell")
+		then
+			Remotes.Get("SalvageResult"):FireClient(player, {
+				Status = "RequireRemoteSell",
+				PassKey = "RemoteSell",
+				Message = "⛵ Mochila cheia em alto-mar? Desbloqueie o Mercador Portátil ou volte ao Porto grátis!",
+			})
+			return
+		end
 		local inPedestal: { [string]: boolean } = {}
 		for _, placedGuid in pairs(data.Gallery.Pedestals) do
 			inPedestal[placedGuid] = true
@@ -1045,7 +1088,7 @@ function SalvageService.Start(): ()
 	local sellPrompt = if stand then stand:FindFirstChild("QuickSellPrompt") else nil
 	if sellPrompt and sellPrompt:IsA("ProximityPrompt") then
 		sellPrompt.Triggered:Connect(function(player: Player)
-			handleShopAction(player, "SellAllUnlocked", nil)
+			handleShopAction(player, "SellAllUnlocked", nil, true)
 		end)
 	end
 

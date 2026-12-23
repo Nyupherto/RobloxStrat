@@ -58,8 +58,8 @@ local function renderTree(): ()
 		child:Destroy()
 	end
 
-	local centerX = 270
-	local centerY = 175
+	local centerX = 290
+	local centerY = 195
 
 	-- 1. Linhas de conexão entre nós (pai -> filho)
 	for _, node in ipairs(SkillTreeConfig.List) do
@@ -281,13 +281,13 @@ local function buildUI(): ()
 	scroll.Position = UDim2.fromOffset(8, 54)
 	scroll.BackgroundColor3 = UITheme.Colors.SurfaceDeep
 	scroll.BackgroundTransparency = 0.25
-	scroll.CanvasSize = UDim2.fromOffset(540, 420)
+	scroll.CanvasSize = UDim2.fromOffset(640, 460)
 	scroll.ScrollBarThickness = 5
 	scroll.Parent = modal
 	UITheme.ApplyGlossyFrame(scroll, 12, UITheme.Colors.BorderSubtle, 1.6)
 
 	local canvas = Instance.new("Frame")
-	canvas.Size = UDim2.fromOffset(540, 420)
+	canvas.Size = UDim2.fromOffset(640, 460)
 	canvas.BackgroundTransparency = 1
 	canvas.Parent = scroll
 	canvasFrame = canvas

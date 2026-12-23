@@ -1,5 +1,6 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local MaterialService = game:GetService("MaterialService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -141,48 +142,85 @@ local function setupCinematicLighting(): ()
 		MaterialService.Use2022Materials = true
 	end)
 
-	Lighting.ClockTime = 14.6
-	Lighting.Brightness = 2.6
+	-- Clima Final de Tarde / Havaí Golden Hour (sol dourado quente, zero céu padrão do Roblox!)
+	Lighting.ClockTime = 17.1
+	Lighting.GeographicLatitude = 21.3 -- Latitude do Havaí!
+	Lighting.Brightness = 2.55
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.75
-	Lighting.EnvironmentSpecularScale = 0.85
-	Lighting.Ambient = Color3.fromRGB(64, 86, 114)
-	Lighting.OutdoorAmbient = Color3.fromRGB(110, 142, 178)
+	Lighting.EnvironmentDiffuseScale = 0.80
+	Lighting.EnvironmentSpecularScale = 0.90
+	Lighting.Ambient = Color3.fromRGB(98, 86, 94)
+	Lighting.OutdoorAmbient = Color3.fromRGB(168, 134, 114)
 	Lighting.FogEnd = 100000
 
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atmo = Instance.new("Atmosphere")
-		atmo.Density = 0.23
-		atmo.Offset = 0.12
-		atmo.Color = Color3.fromRGB(186, 230, 253)
-		atmo.Decay = Color3.fromRGB(96, 165, 250)
-		atmo.Glare = 0.18
-		atmo.Haze = 0.9
+	-- Skybox customizada de pôr do sol tropical (IDs verificados no Creator Store!)
+	local existingSky = Lighting:FindFirstChildOfClass("Sky")
+	if existingSky then
+		existingSky:Destroy()
+	end
+	local sky = Instance.new("Sky")
+	sky.Name = "HawaiiSunsetSky"
+	sky.SkyboxBk = "rbxassetid://15502525195"
+	sky.SkyboxDn = "rbxassetid://15502522797"
+	sky.SkyboxFt = "rbxassetid://15502524520"
+	sky.SkyboxLf = "rbxassetid://15502522129"
+	sky.SkyboxRt = "rbxassetid://15502523711"
+	sky.SkyboxUp = "rbxassetid://15502526102"
+	sky.SunTextureId = "rbxasset://sky/sun.jpg"
+	sky.MoonTextureId = "rbxasset://sky/moon.jpg"
+	sky.SunAngularSize = 20
+	sky.StarCount = 3000
+	sky.Parent = Lighting
+
+	-- Nuvens volumétricas tropicais aquecidas pelo pôr do sol
+	local existingClouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if existingClouds then
+		existingClouds:Destroy()
+	end
+	local clouds = Instance.new("Clouds")
+	clouds.Cover = 0.52
+	clouds.Density = 0.45
+	clouds.Color = Color3.fromRGB(255, 224, 198)
+	clouds.Parent = workspace.Terrain
+
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atmo then
+		atmo = Instance.new("Atmosphere")
 		atmo.Parent = Lighting
 	end
+	(atmo :: Atmosphere).Density = 0.25;
+	(atmo :: Atmosphere).Offset = 0.14;
+	(atmo :: Atmosphere).Color = Color3.fromRGB(255, 212, 174);
+	(atmo :: Atmosphere).Decay = Color3.fromRGB(218, 128, 88);
+	(atmo :: Atmosphere).Glare = 0.26;
+	(atmo :: Atmosphere).Haze = 1.15
 
-	if not Lighting:FindFirstChildOfClass("SunRaysEffect") then
-		local rays = Instance.new("SunRaysEffect")
-		rays.Intensity = 0.08
-		rays.Spread = 0.72
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if not rays then
+		rays = Instance.new("SunRaysEffect")
 		rays.Parent = Lighting
 	end
+	(rays :: SunRaysEffect).Intensity = 0.07;
+	(rays :: SunRaysEffect).Spread = 0.65
 
-	if not Lighting:FindFirstChildOfClass("BloomEffect") then
-		local bloom = Instance.new("BloomEffect")
-		bloom.Intensity = 0.28
-		bloom.Size = 18
-		bloom.Threshold = 1.4
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if not bloom then
+		bloom = Instance.new("BloomEffect")
 		bloom.Parent = Lighting
 	end
+	(bloom :: BloomEffect).Intensity = 0.24;
+	(bloom :: BloomEffect).Size = 18;
+	(bloom :: BloomEffect).Threshold = 1.55
 
-	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
-		local cc = Instance.new("ColorCorrectionEffect")
-		cc.Contrast = 0.08
-		cc.Saturation = 0.16
-		cc.Brightness = 0.02
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if not cc then
+		cc = Instance.new("ColorCorrectionEffect")
 		cc.Parent = Lighting
 	end
+	(cc :: ColorCorrectionEffect).Contrast = 0.08;
+	(cc :: ColorCorrectionEffect).Saturation = 0.18;
+	(cc :: ColorCorrectionEffect).Brightness = 0.02;
+	(cc :: ColorCorrectionEffect).TintColor = Color3.fromRGB(255, 246, 236)
 end
 
 -- =============================================================================
@@ -793,6 +831,7 @@ local function buildHarborHouse(
 	end
 end
 
+-- Arcos rochosos da Caverna de Cristais + drusas cristalinas facetadas (brilho parcimonioso, ZERO blocos neon!)
 local function buildCoralArch(
 	parent: Instance,
 	centerPos: Vector3,
@@ -801,7 +840,7 @@ local function buildCoralArch(
 	span: number
 ): ()
 	local arch = Instance.new("Model")
-	arch.Name = "CoralArch"
+	arch.Name = "CrystalCavernArch"
 	arch.Parent = parent
 
 	local baseCF = CFrame.new(centerPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
@@ -812,25 +851,42 @@ local function buildCoralArch(
 		local y = math.sin(t) * (span * 0.44)
 		local segCF = baseCF * CFrame.new(x, y, 0) * CFrame.Angles(0, 0, t - math.pi * 0.5)
 		createPart({
-			Name = `ArchSeg_{i}`,
-			Size = Vector3.new(5.5, 9.5, 5.5),
+			Name = `CavernRib_{i}`,
+			Size = Vector3.new(6.8, 10.5, 7.2),
 			CFrame = segCF,
-			Color = color,
-			Material = Enum.Material.Limestone,
+			Color = Color3.fromRGB(44, 54, 62),
+			Material = Enum.Material.Slate,
 			Parent = arch,
 		})
-		if i % 2 == 1 then
-			createPart({
-				Name = `CoralBranch_{i}`,
-				Size = Vector3.new(2.2, 7.5, 2.2),
+		if i % 3 == 1 then
+			-- Drusa cristalina translúcida (Glass + núcleo suave — brilho elegante sem estourar!)
+			local shard = createPart({
+				Name = `CrystalSpire_{i}`,
+				Size = Vector3.new(2.0, 6.2, 2.0),
 				CFrame = segCF
-					* CFrame.new(0, 5.2, 0)
-					* CFrame.Angles(math.rad(24), math.rad(i * 35), 0),
+					* CFrame.new(0, 4.4, 0)
+					* CFrame.Angles(math.rad(18), math.rad(i * 40), math.rad(-14)),
 				Color = color,
-				Material = Enum.Material.Neon,
+				Material = Enum.Material.Glass,
+				Transparency = 0.18,
 				CanCollide = false,
 				Parent = arch,
 			})
+			createPart({
+				Name = `CrystalCore_{i}`,
+				Size = Vector3.new(0.8, 4.2, 0.8),
+				CFrame = shard.CFrame,
+				Color = color,
+				Material = Enum.Material.Neon,
+				Transparency = 0.45,
+				CanCollide = false,
+				Parent = arch,
+			})
+			local cLight = Instance.new("PointLight")
+			cLight.Color = color
+			cLight.Range = 28
+			cLight.Brightness = 0.9
+			cLight.Parent = shard
 		end
 	end
 end
@@ -891,18 +947,29 @@ local function buildCanyonGate(
 		elseif zone.Id == "VolcanicCaldera" then Color3.fromRGB(30, 35, 44)
 		else Color3.fromRGB(24, 24, 42)
 
-	-- 1. Selagem 100% hermética com desfiladeiros orgânicos de Terreno (X = -620..-34 e +34..+620, ZERO frestas!)
+	-- 1. Falésias escalonadas naturais (ZERO "bolhas cinzas" uniformes!)
 	local terrain = workspace.Terrain
-	terrain:FillBlock(CFrame.new(-328, 26, gz), Vector3.new(588, 104, 44), terrainRockMat)
-	terrain:FillBlock(CFrame.new(328, 26, gz), Vector3.new(588, 104, 44), terrainRockMat)
-	for xRock = -360, 360, 48 do
-		if math.abs(xRock) >= 52 then
-			local hJitter = 32 + (math.abs(xRock * 7) % 24)
-			terrain:FillBall(
-				Vector3.new(xRock, hJitter, gz + ((xRock % 18) - 9)),
-				38,
-				terrainRockMat
-			)
+	terrain:FillBlock(CFrame.new(-328, 18, gz), Vector3.new(588, 62, 54), terrainRockMat)
+	terrain:FillBlock(CFrame.new(328, 18, gz), Vector3.new(588, 62, 54), terrainRockMat)
+	-- Segundo degrau rochoso recuado p/ silhueta de penhasco escalonado
+	terrain:FillBlock(CFrame.new(-342, 48, gz), Vector3.new(560, 46, 32), terrainRockMat)
+	terrain:FillBlock(CFrame.new(342, 48, gz), Vector3.new(560, 46, 32), terrainRockMat)
+	for _, side in ipairs({ -1, 1 }) do
+		for tier = 1, 3 do
+			local xOff = side * (46 + tier * 58)
+			createPart({
+				Name = `CliffCrag_{zone.Id}_{side}_{tier}`,
+				Size = Vector3.new(32 + tier * 10, 42 + tier * 12, 26),
+				CFrame = CFrame.new(xOff, 18 + tier * 6, gz + side * ((tier % 2) * 8 - 4))
+					* CFrame.Angles(
+						math.rad(tier * 4),
+						math.rad(side * 12 * tier),
+						math.rad(side * 7)
+					),
+				Color = wallCol,
+				Material = wallMat,
+				Parent = worldFolder,
+			})
 		end
 	end
 
@@ -926,33 +993,52 @@ local function buildCanyonGate(
 		Parent = worldFolder,
 	})
 
-	-- Canal marítimo aberto de 64 studs (SEM pontes — travessia exclusiva por BARCO!)
-	-- Pilares e Verga do Arco Monumental Marítimo
+	-- Pilares e Verga do Arco Monumental Temático (com coroa gótica ou cristalina!)
 	for _, px in ipairs({ -34, 34 }) do
 		createPart({
 			Name = `GatePillar_{zone.Id}`,
-			Size = Vector3.new(8, 52, 12),
+			Size = Vector3.new(9.5, 56, 14),
 			CFrame = CFrame.new(px, 26, gz),
 			Color = wallCol,
+			Material = wallMat,
+			Parent = worldFolder,
+		})
+		createPart({
+			Name = `GateCap_{zone.Id}`,
+			Size = Vector3.new(12, 4, 16.5),
+			CFrame = CFrame.new(px, 55, gz),
+			Color = wallCol:Lerp(accent, 0.2),
 			Material = Enum.Material.Marble,
 			Parent = worldFolder,
 		})
 		createPart({
 			Name = `GateRuneStrip_{zone.Id}`,
-			Size = Vector3.new(1.8, 44, 12.4),
+			Size = Vector3.new(1.6, 42, 14.5),
 			CFrame = CFrame.new(px, 26, gz),
 			Color = accent,
 			Material = Enum.Material.Neon,
+			Transparency = 0.25,
 			CanCollide = false,
 			Parent = worldFolder,
 		})
 	end
 	createPart({
 		Name = `GateLintel_{zone.Id}`,
-		Size = Vector3.new(78, 8, 12),
-		CFrame = CFrame.new(0, 54, gz),
+		Size = Vector3.new(80, 9, 14),
+		CFrame = CFrame.new(0, 56, gz),
 		Color = wallCol,
-		Material = Enum.Material.Marble,
+		Material = wallMat,
+		Parent = worldFolder,
+	})
+	-- Coroa arquitetônica no topo do arco (diferencia visualmente cada portão!)
+	createPart({
+		Name = `GateKeystone_{zone.Id}`,
+		Size = Vector3.new(14, 10, 15.5),
+		CFrame = CFrame.new(0, 62, gz) * CFrame.Angles(0, 0, math.rad(45)),
+		Color = accent,
+		Material = Enum.Material.Glass,
+		Transparency = 0.15,
+		CanCollide = false,
 		Parent = worldFolder,
 	})
 
@@ -960,35 +1046,143 @@ local function buildCanyonGate(
 	createPart({
 		Name = `GateCeiling_{zone.Id}`,
 		Size = Vector3.new(72, 34, 28),
-		CFrame = CFrame.new(0, 72, gz),
+		CFrame = CFrame.new(0, 74, gz),
 		Color = wallCol,
 		Material = wallMat,
 		Transparency = 1,
 		Parent = worldFolder,
 	})
 
-	-- A Barreira de Energia Física (bloqueia barcos até o jogador desbloquear!)
+	-- Ancoragem lógica invisível do portão (prompt + placa + atributo DoorStyle)
+	local doorStyle = if zone.Id == "VolcanicCaldera" then "SinkSteam" else "SlideSplit"
 	local gateBarrier = createPart({
 		Name = `Gate_{zone.Id}`,
-		Size = Vector3.new(66, 70, 3.0),
-		CFrame = CFrame.new(0, 16, gz), -- De Y = -15 (fundo da água) até Y = +47!
+		Size = Vector3.new(64, 62, 3.0),
+		CFrame = CFrame.new(0, 22, gz),
 		Color = accent,
 		Material = Enum.Material.ForceField,
-		Transparency = 0.25,
-		CanCollide = true,
+		Transparency = 1, -- Visual agora é 100% dos Portões Físicos 3D articulados abaixo!
+		CanCollide = false,
 		Parent = gatesFolder,
 	})
 	gateBarrier:SetAttribute("ZoneId", zone.Id)
+	gateBarrier:SetAttribute("DoorStyle", doorStyle)
 	pcall(function()
 		PhysicsService:RegisterCollisionGroup("BiomeGate")
+		PhysicsService:CollisionGroupSetCollidable("Default", "BiomeGate", false)
 	end)
 	gateBarrier.CollisionGroup = "BiomeGate"
 
-	local reqLabel = if zone.RequiredSecrets > 0
-		then `🔒 {zone.Name}\nExige {zone.RequiredSecrets}/15 Segredos de Exploração`
-		else `🔒 {zone.Name}\nDesbloquear: {zone.UnlockCost} Moedas`
+	-- =========================================================================
+	-- PORTÕES FÍSICOS 3D TEMÁTICOS ARTICULADOS (Abertos pela Cutscene de 4s!)
+	-- =========================================================================
+	local doorsFolder = Instance.new("Folder")
+	doorsFolder.Name = "PhysicalDoors"
+	doorsFolder.Parent = gateBarrier
 
-	addWorldSign(gateBarrier, reqLabel, accent, Vector2.new(22, 5.2), 4, 120)
+	local function makePhysicalDoorPart(
+		name: string,
+		size: Vector3,
+		closedCF: CFrame,
+		openOffset: Vector3,
+		color: Color3,
+		mat: Enum.Material
+	): Part
+		local p = createPart({
+			Name = name,
+			Size = size,
+			CFrame = closedCF,
+			Color = color,
+			Material = mat,
+			CanCollide = false, -- Servidor nunca trava barco; cliente ativa CanCollide = not unlocked!
+			Parent = doorsFolder,
+		})
+		p.CollisionGroup = "BiomeGate"
+		p:SetAttribute("ClosedCF", closedCF)
+		p:SetAttribute("OpenCF", closedCF + openOffset)
+		return p
+	end
+
+	if doorStyle == "SinkSteam" then
+		-- Comporta Vulcânica de Basalto & Ferro com runas incandescentes que afunda no mar!
+		local sinkVec = Vector3.new(0, -54, 0)
+		makePhysicalDoorPart(
+			"DoorSingle",
+			Vector3.new(60, 48, 4.4),
+			CFrame.new(0, 24, gz),
+			sinkVec,
+			Color3.fromRGB(34, 32, 38),
+			Enum.Material.Basalt
+		)
+		for _, rx in ipairs({ -18, 0, 18 }) do
+			makePhysicalDoorPart(
+				`DoorEmberBar_{rx}`,
+				Vector3.new(2.2, 44, 5.0),
+				CFrame.new(rx, 24, gz),
+				sinkVec,
+				Color3.fromRGB(249, 115, 22),
+				Enum.Material.CrackedLava
+			)
+		end
+	else
+		-- Portas Duplas Monumentais (deslizam lateralmente para dentro dos penhascos!)
+		local doorColor = if zone.Id == "CoralReef"
+			then Color3.fromRGB(38, 62, 72)
+			elseif zone.Id == "AbyssalTrench" then Color3.fromRGB(26, 22, 46)
+			else Color3.fromRGB(34, 24, 58)
+		local doorMat = if zone.Id == "CoralReef"
+			then Enum.Material.Slate
+			elseif zone.Id == "AbyssalTrench" then Enum.Material.Marble
+			else Enum.Material.Metal
+		local trimColor = if zone.Id == "AstralSanctuary"
+			then Color3.fromRGB(234, 184, 62)
+			else accent
+
+		for _, side in ipairs({ -1, 1 }) do
+			local openShift = Vector3.new(side * 34, 0, 0)
+			makePhysicalDoorPart(
+				if side < 0 then "DoorLeft" else "DoorRight",
+				Vector3.new(30, 50, 4.2),
+				CFrame.new(side * 15.2, 24, gz),
+				openShift,
+				doorColor,
+				doorMat
+			)
+			-- Friso rúnico / cristalino na folha da porta
+			makePhysicalDoorPart(
+				`DoorInlay_{side}`,
+				Vector3.new(4.2, 34, 4.8),
+				CFrame.new(side * 6.5, 24, gz),
+				openShift,
+				trimColor,
+				Enum.Material.Glass
+			)
+			-- Medalhão central partido ao meio que se separa quando a porta abre!
+			makePhysicalDoorPart(
+				`DoorSealHalf_{side}`,
+				Vector3.new(4.8, 12, 5.2),
+				CFrame.new(side * 2.6, 22, gz),
+				openShift,
+				trimColor,
+				Enum.Material.Neon
+			)
+		end
+	end
+
+	local reqParts: { string } = {}
+	if zone.RequiredLevel > 1 then
+		table.insert(reqParts, `Nv.{zone.RequiredLevel}`)
+	end
+	if zone.RequiredSecrets > 0 then
+		table.insert(reqParts, `{zone.RequiredSecrets} Segredos`)
+	end
+	if zone.UnlockCost > 0 then
+		table.insert(reqParts, `{zone.UnlockCost} Moedas`)
+	end
+	local reqSummary = table.concat(reqParts, " · ")
+	local reqLabel = `🔒 {zone.Name}\n{reqSummary}`
+
+	addWorldSign(gateBarrier, reqLabel, accent, Vector2.new(24, 5.4), 4, 120)
 
 	-- Prompt posicionado na altura da água (Y = 4) com alcance de 42 studs p/ desbloquear direto do Barco!
 	local promptAtt = Instance.new("Attachment")
@@ -999,9 +1193,7 @@ local function buildCanyonGate(
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GateUnlockPrompt"
 	prompt.ObjectText = zone.Name
-	prompt.ActionText = if zone.RequiredSecrets > 0
-		then `Abrir Selo ({zone.RequiredSecrets} Segredos)`
-		else `Desbloquear ({zone.UnlockCost} Moedas)`
+	prompt.ActionText = `Desbloquear ({reqSummary})`
 	prompt.MaxActivationDistance = 42
 	prompt.HoldDuration = 0.2
 	prompt.RequiresLineOfSight = false
@@ -1416,6 +1608,68 @@ local function buildMonumentalWorld(): ()
 	buildPalmTree(b1, Vector3.new(-22, 7.2, 108), 85, 1.18)
 	buildPalmTree(b1, Vector3.new(26, 7.2, 110), -110, 1.12)
 	buildPalmTree(b1, Vector3.new(60, 7.0, 84), -70, 1.05)
+
+	-- =========================================================================
+	-- ARQUIPÉLAGO DE SOLIS (4 Ilhotas Tropicais navegáveis ao redor do Porto!)
+	-- Mantém o Porto ancorado em (0, 4, 18) p/ ZERO quebra de Spawn/FTUE/Marina!
+	-- =========================================================================
+	-- Ilhota 1: Ilha da Vigia (Noroeste: -250, -35)
+	terrain:FillCylinder(CFrame.new(-250, -1, -35), 11, 56, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(-250, 3.6, -35), 6, 38, Enum.Material.LeafyGrass)
+	buildPalmTree(b1, Vector3.new(-264, 6.2, -45), 40, 1.15)
+	buildPalmTree(b1, Vector3.new(-234, 6.2, -24), -35, 1.05)
+	createPart({
+		Name = "LookoutTowerBase",
+		Size = Vector3.new(10, 14, 10),
+		CFrame = CFrame.new(-250, 13.0, -35),
+		Color = Color3.fromRGB(118, 78, 46),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b1,
+	})
+	createPart({
+		Name = "LookoutTowerRoof",
+		Size = Vector3.new(13, 2.2, 13),
+		CFrame = CFrame.new(-250, 21.0, -35),
+		Color = Color3.fromRGB(168, 62, 42),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b1,
+	})
+
+	-- Ilhota 2: Atol das Tartarugas (Oeste: -240, -130) — marca a entrada da Gruta Submersa de Solis!
+	terrain:FillCylinder(CFrame.new(-240, -1, -130), 9, 46, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(-240, 2.8, -130), 5, 28, Enum.Material.LeafyGrass)
+	buildPalmTree(b1, Vector3.new(-248, 5.2, -136), 65, 1.05)
+	buildPalmTree(b1, Vector3.new(-230, 5.2, -124), -50, 0.95)
+
+	-- Ilhota 3: Enseada do Naufrágio (Leste: 245, -115)
+	terrain:FillCylinder(CFrame.new(245, -1, -115), 10, 52, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(245, 3.2, -115), 5, 32, Enum.Material.LeafyGrass)
+	buildPalmTree(b1, Vector3.new(258, 5.6, -126), -70, 1.12)
+	createPart({
+		Name = "BeachedWreckHull",
+		Size = Vector3.new(12, 6, 22),
+		CFrame = CFrame.new(224, 3.2, -106)
+			* CFrame.Angles(math.rad(8), math.rad(38), math.rad(16)),
+		Color = Color3.fromRGB(84, 54, 32),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b1,
+	})
+	createPart({
+		Name = "BeachedWreckMast",
+		Size = Vector3.new(16, 1.1, 1.1),
+		CFrame = CFrame.new(224, 9.8, -106)
+			* CFrame.Angles(math.rad(12), math.rad(38), math.rad(72)),
+		Color = Color3.fromRGB(72, 46, 28),
+		Material = Enum.Material.Wood,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b1,
+	})
+
+	-- Ilhota 4: Baía das Palmeiras (Nordeste além da Marina: 285, -18)
+	terrain:FillCylinder(CFrame.new(285, -1, -18), 10, 48, Enum.Material.Sand)
+	terrain:FillCylinder(CFrame.new(285, 3.2, -18), 5, 30, Enum.Material.LeafyGrass)
+	buildPalmTree(b1, Vector3.new(275, 5.6, -24), 25, 1.18)
+	buildPalmTree(b1, Vector3.new(294, 5.6, -12), -60, 1.08)
 
 	-- Grande Cais Principal de Solis + Píer da Baía Dourada
 	createPart({
@@ -2041,30 +2295,90 @@ local function buildMonumentalWorld(): ()
 		Parent = b2,
 	})
 
-	-- Rotunda de Mármore de Atlante (Ilha Leste: 98, 5, -425 -> guarda Segredo S04!)
+	-- Rotunda Clássica de Atlante (pódio escalonado ACIMA da grama -> ZERO clipping + colunas foscas com base e capitel!)
+	local stoneWarm = Color3.fromRGB(204, 194, 174)
+	local stoneTrim = Color3.fromRGB(168, 158, 140)
+	createPart({
+		Name = "RotundaStep1",
+		Size = Vector3.new(2.2, 42, 42),
+		CFrame = CFrame.new(98, 6.2, -425) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = stoneTrim,
+		Material = Enum.Material.Limestone,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b2,
+	})
 	createPart({
 		Name = "RotundaFloor",
-		Size = Vector3.new(3, 38, 38),
-		CFrame = CFrame.new(98, 4.5, -425) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(241, 245, 249),
-		Material = Enum.Material.Marble,
+		Size = Vector3.new(1.8, 36, 36),
+		CFrame = CFrame.new(98, 7.6, -425) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = stoneWarm,
+		Material = Enum.Material.Limestone,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b2,
+	})
+	createPart({
+		Name = "RotundaCenterAltar",
+		Size = Vector3.new(1.2, 10, 10),
+		CFrame = CFrame.new(98, 8.6, -425) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(132, 156, 158),
+		Material = Enum.Material.Slate,
 		Shape = Enum.PartType.Cylinder,
 		Parent = b2,
 	})
 	for col = 1, 8 do
 		local ang = math.rad(col * 45)
-		local h = if col % 3 == 0 then 11 else 18 -- Algumas colunas quebradas autênticas!
+		local cx = 98 + math.cos(ang) * 14.8
+		local cz = -425 + math.sin(ang) * 14.8
+		local h = if col % 3 == 0 then 9.5 else 16.5 -- Colunas quebradas orgânicas
+		-- Base quadrada clássica
+		createPart({
+			Name = `AtlantisColBase_{col}`,
+			Size = Vector3.new(3.8, 1.4, 3.8),
+			CFrame = CFrame.new(cx, 8.7, cz),
+			Color = stoneTrim,
+			Material = Enum.Material.Limestone,
+			Parent = b2,
+		})
+		-- Fuste de calcário fosco (nunca branco neon!)
 		createPart({
 			Name = `AtlantisColumn_{col}`,
-			Size = Vector3.new(h, 3.2, 3.2),
-			CFrame = CFrame.new(98 + math.cos(ang) * 15, 5.5 + h * 0.5, -425 + math.sin(ang) * 15)
-				* CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(248, 250, 252),
-			Material = Enum.Material.Marble,
+			Size = Vector3.new(h, 2.7, 2.7),
+			CFrame = CFrame.new(cx, 9.4 + h * 0.5, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stoneWarm,
+			Material = Enum.Material.Limestone,
 			Shape = Enum.PartType.Cylinder,
 			Parent = b2,
 		})
+		-- Capitel dórico no topo das colunas íntegras
+		if col % 3 ~= 0 then
+			createPart({
+				Name = `AtlantisColCap_{col}`,
+				Size = Vector3.new(3.9, 1.2, 3.9),
+				CFrame = CFrame.new(cx, 9.4 + h + 0.5, cz),
+				Color = stoneTrim,
+				Material = Enum.Material.Limestone,
+				Parent = b2,
+			})
+		end
 	end
+	-- Caixotes náufragos na ilha sudeste (para abrigar o Segredo S07 Diário do Mergulhador em terra firme!)
+	createPart({
+		Name = "DiverShipwreckCrate",
+		Size = Vector3.new(3.6, 2.4, 3.2),
+		CFrame = CFrame.new(98, 5.4, -580) * CFrame.Angles(0, math.rad(22), 0),
+		Color = Color3.fromRGB(118, 76, 44),
+		Material = Enum.Material.WoodPlanks,
+		Parent = b2,
+	})
+	createPart({
+		Name = "DiverFallenPillar",
+		Size = Vector3.new(10.5, 2.4, 2.4),
+		CFrame = CFrame.new(104, 5.1, -584) * CFrame.Angles(0, math.rad(-32), math.rad(8)),
+		Color = stoneWarm,
+		Material = Enum.Material.Limestone,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b2,
+	})
 
 	-- Rampa Oeste sob o Arco de Coral (leva ao Segredo S05 em -92, 11.5, -350)
 	createPart({
@@ -2084,11 +2398,52 @@ local function buildMonumentalWorld(): ()
 		Parent = b2,
 	})
 
-	-- 4 Arcos Monumentais de Coral Ramificado
-	buildCoralArch(b2, Vector3.new(-75, 2, -350), 22, Color3.fromRGB(244, 114, 182), 76)
-	buildCoralArch(b2, Vector3.new(55, 2, -370), -28, Color3.fromRGB(45, 212, 191), 82)
-	buildCoralArch(b2, Vector3.new(-45, 2, -495), -15, Color3.fromRGB(56, 189, 248), 86)
-	buildCoralArch(b2, Vector3.new(35, 2, -545), 32, Color3.fromRGB(251, 146, 60), 74)
+	-- 4 Arcos Rochosos com Drusas Cristalinas + Teto Parcial de Caverna com Claraboias Naturais!
+	buildCoralArch(b2, Vector3.new(-75, 2, -350), 22, Color3.fromRGB(45, 212, 191), 76)
+	buildCoralArch(b2, Vector3.new(55, 2, -370), -28, Color3.fromRGB(56, 189, 248), 82)
+	buildCoralArch(b2, Vector3.new(-45, 2, -495), -15, Color3.fromRGB(167, 139, 250), 86)
+	buildCoralArch(b2, Vector3.new(35, 2, -545), 32, Color3.fromRGB(45, 212, 191), 74)
+
+	-- Abóbada de Caverna Marítima sobre o Bioma 2 com 3 amplas claraboias centrais (mais escuro e misterioso!)
+	for _, roofZ in ipairs({ -280, -430, -575 }) do
+		for _, side in ipairs({ -1, 1 }) do
+			createPart({
+				Name = `CrystalCavernCeiling_{roofZ}_{side}`,
+				Size = Vector3.new(260, 16, 138),
+				CFrame = CFrame.new(side * 168, 76, roofZ)
+					* CFrame.Angles(0, 0, math.rad(side * -8)),
+				Color = Color3.fromRGB(32, 42, 50),
+				Material = Enum.Material.Slate,
+				CanCollide = false,
+				Parent = b2,
+			})
+		end
+	end
+	-- Cristais pendurados nas bordas da caverna (brilho elegante com parcimônia!)
+	for cIdx, cPos in ipairs({
+		Vector3.new(-120, 62, -310),
+		Vector3.new(115, 60, -340),
+		Vector3.new(-110, 62, -470),
+		Vector3.new(122, 60, -510),
+	}) do
+		local stalactite = createPart({
+			Name = `CavernCrystalDrop_{cIdx}`,
+			Size = Vector3.new(3.6, 14, 3.6),
+			CFrame = CFrame.new(cPos) * CFrame.Angles(math.rad(8), math.rad(cIdx * 35), 0),
+			Color = if cIdx % 2 == 0
+				then Color3.fromRGB(45, 212, 191)
+				else Color3.fromRGB(167, 139, 250),
+			Material = Enum.Material.Glass,
+			Transparency = 0.22,
+			CanCollide = false,
+			Parent = b2,
+		})
+		local pL = Instance.new("PointLight")
+		pL.Color = stalactite.Color
+		pL.Range = 42
+		pL.Brightness = 0.85
+		pL.Parent = stalactite
+	end
 
 	-- =========================================================================
 	-- BIOMA 3: CALDEIRA DE OBSIDIANA & FORJAS TERMAIS (Mar aberto 680 studs — 100% por BARCO!)
@@ -2176,6 +2531,43 @@ local function buildMonumentalWorld(): ()
 		})
 	end
 
+	-- 6 Fontes Termais de Vapor espalhadas pelo mar quente da Caldeira (clima de fonte termal!)
+	for vIdx, ventPos in ipairs({
+		Vector3.new(-55, 0.3, -760),
+		Vector3.new(52, 0.3, -790),
+		Vector3.new(-28, 0.3, -860),
+		Vector3.new(64, 0.3, -910),
+		Vector3.new(-48, 0.3, -965),
+		Vector3.new(24, 0.3, -1010),
+	}) do
+		local vent = createPart({
+			Name = `ThermalSteamVent_{vIdx}`,
+			Size = Vector3.new(16, 1, 16),
+			CFrame = CFrame.new(ventPos),
+			Color = Color3.fromRGB(255, 255, 255),
+			Transparency = 1,
+			CanCollide = false,
+			Parent = b3,
+		})
+		local steam = Instance.new("ParticleEmitter")
+		steam.Color =
+			ColorSequence.new(Color3.fromRGB(246, 236, 224), Color3.fromRGB(254, 215, 170))
+		steam.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 4.5),
+			NumberSequenceKeypoint.new(1, 12.0),
+		})
+		steam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.72),
+			NumberSequenceKeypoint.new(0.5, 0.80),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		steam.Lifetime = NumberRange.new(3.2, 5.2)
+		steam.Speed = NumberRange.new(2.2, 4.2)
+		steam.SpreadAngle = Vector2.new(22, 22)
+		steam.Rate = 4 -- Enxuto p/ manter 60fps no celular!
+		steam.Parent = vent
+	end
+
 	-- =========================================================================
 	-- BIOMA 4: TRINCHEIRA ABISSAL & TEMPLO DO ECLIPSE (Mar aberto 680 studs — 100% por BARCO!)
 	-- =========================================================================
@@ -2192,40 +2584,139 @@ local function buildMonumentalWorld(): ()
 	buildBiolumTree(b4, Vector3.new(178, 5.5, -1332), Color3.fromRGB(168, 85, 247))
 	buildBiolumTree(b4, Vector3.new(-155, 5.5, -1310), Color3.fromRGB(168, 85, 247))
 
-	-- Templo Gótico do Eclipse ao Sul (ilha/santuário acessível de barco!)
+	-- =========================================================================
+	-- TEMPLO GÓTICO MONUMENTAL DO ECLIPSE (Print 4 REFEITO: Ilha, Cais, 3 Platôs, Arcos Ogivais & Lanternas!)
+	-- =========================================================================
+	terrain:FillCylinder(CFrame.new(0, -1, -1482), 10, 92, Enum.Material.Slate)
+	-- Píer de atracação integrado ao Templo
 	createPart({
-		Name = "TempleCourtyard",
-		Size = Vector3.new(146, 6, 66),
-		CFrame = CFrame.new(0, 4.5, -1480),
-		Color = Color3.fromRGB(28, 25, 52),
+		Name = "EclipseTempleDock",
+		Size = Vector3.new(22, 2.0, 26),
+		CFrame = CFrame.new(0, 2.4, -1418),
+		Color = Color3.fromRGB(48, 42, 68),
+		Material = Enum.Material.Slate,
+		Parent = b4,
+	})
+	-- 3 Terraços escalonados em mármore escuro + escadaria central monumental
+	createPart({
+		Name = "TempleTerrace1",
+		Size = Vector3.new(142, 4.2, 72),
+		CFrame = CFrame.new(0, 4.4, -1478),
+		Color = Color3.fromRGB(30, 27, 50),
+		Material = Enum.Material.Slate,
+		Parent = b4,
+	})
+	createPart({
+		Name = "TempleTerrace2",
+		Size = Vector3.new(112, 3.6, 54),
+		CFrame = CFrame.new(0, 7.6, -1486),
+		Color = Color3.fromRGB(38, 34, 62),
 		Material = Enum.Material.Marble,
 		Parent = b4,
 	})
-
-	for _, sideX in ipairs({ -52, -26, 26, 52 }) do
+	createPart({
+		Name = "TempleTerrace3Altar",
+		Size = Vector3.new(54, 3.0, 34),
+		CFrame = CFrame.new(0, 10.6, -1494),
+		Color = Color3.fromRGB(46, 40, 76),
+		Material = Enum.Material.Marble,
+		Parent = b4,
+	})
+	for st = 1, 4 do
 		createPart({
-			Name = "GothicPillar",
-			Size = Vector3.new(5.5, 36, 5.5),
-			CFrame = CFrame.new(sideX, 29, -1495),
-			Color = Color3.fromRGB(38, 34, 68),
+			Name = `EclipseStair_{st}`,
+			Size = Vector3.new(24, 1.4, 4.0),
+			CFrame = CFrame.new(0, 3.5 + st * 1.6, -1434 - st * 4.2),
+			Color = Color3.fromRGB(64, 58, 92),
 			Material = Enum.Material.Marble,
+			Parent = b4,
+		})
+	end
+	-- Colunata Gótica esculpida (pedestal + fuste + capitel + arcos ogivais + lanternas pendentes!)
+	for _, sideX in ipairs({ -48, -24, 24, 48 }) do
+		for _, pz in ipairs({ -1466, -1498 }) do
+			local baseY = if pz == -1466 then 6.5 else 9.5
+			createPart({
+				Name = "GothicPedestal",
+				Size = Vector3.new(7.4, 2.6, 7.4),
+				CFrame = CFrame.new(sideX, baseY + 1.3, pz),
+				Color = Color3.fromRGB(52, 46, 82),
+				Material = Enum.Material.Slate,
+				Parent = b4,
+			})
+			createPart({
+				Name = "GothicPillar",
+				Size = Vector3.new(4.8, 32, 4.8),
+				CFrame = CFrame.new(sideX, baseY + 18.5, pz),
+				Color = Color3.fromRGB(36, 32, 62),
+				Material = Enum.Material.Marble,
+				Parent = b4,
+			})
+			createPart({
+				Name = "GothicCapital",
+				Size = Vector3.new(7.2, 2.2, 7.2),
+				CFrame = CFrame.new(sideX, baseY + 35.0, pz),
+				Color = Color3.fromRGB(68, 60, 104),
+				Material = Enum.Material.Marble,
+				Parent = b4,
+			})
+		end
+		-- Viga superior conectando frente e fundo
+		createPart({
+			Name = "GothicArchBeam",
+			Size = Vector3.new(4.2, 3.8, 36),
+			CFrame = CFrame.new(sideX, 44.5, -1482),
+			Color = Color3.fromRGB(46, 40, 74),
+			Material = Enum.Material.Slate,
+			Parent = b4,
+		})
+		-- Lanterna gótica de ferro com fogo violeta suave (não bolinha rosa crua!)
+		createPart({
+			Name = "LanternFrame",
+			Size = Vector3.new(2.2, 3.8, 2.2),
+			CFrame = CFrame.new(sideX, 16.5, -1462),
+			Color = Color3.fromRGB(24, 22, 32),
+			Material = Enum.Material.Metal,
 			Parent = b4,
 		})
 		local flame = createPart({
 			Name = "EclipseBrazier",
-			Size = Vector3.new(3.6, 3.6, 3.6),
-			CFrame = CFrame.new(sideX, 15, -1488),
+			Size = Vector3.new(1.5, 2.4, 1.5),
+			CFrame = CFrame.new(sideX, 16.5, -1462),
 			Color = Color3.fromRGB(168, 85, 247),
 			Material = Enum.Material.Neon,
-			Shape = Enum.PartType.Ball,
+			CanCollide = false,
 			Parent = b4,
 		})
 		local pLight = Instance.new("PointLight")
 		pLight.Color = Color3.fromRGB(168, 85, 247)
 		pLight.Range = 36
-		pLight.Brightness = 2
+		pLight.Brightness = 1.5
 		pLight.Parent = flame
 	end
+	-- Grande Arco Ogival Gótico central sobre o Altar do Eclipse!
+	for _, angSide in ipairs({ -1, 1 }) do
+		createPart({
+			Name = `EclipsePointedArch_{angSide}`,
+			Size = Vector3.new(28, 4.2, 5.2),
+			CFrame = CFrame.new(angSide * 11, 52, -1498)
+				* CFrame.Angles(0, 0, math.rad(angSide * -34)),
+			Color = Color3.fromRGB(58, 50, 92),
+			Material = Enum.Material.Marble,
+			Parent = b4,
+		})
+	end
+	-- Monólito Central do Eclipse no topo do altar
+	createPart({
+		Name = "EclipseAltarRing",
+		Size = Vector3.new(1.4, 14, 14),
+		CFrame = CFrame.new(0, 12.3, -1494) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(168, 85, 247),
+		Material = Enum.Material.Glass,
+		Transparency = 0.25,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b4,
+	})
 
 	-- =========================================================================
 	-- BIOMA 5 (SECRETO): SANTUÁRIO ASTRAL / CAVERNA ESTELAR (Z: -1560 até -1960)
@@ -2290,62 +2781,533 @@ local function buildMonumentalWorld(): ()
 		})
 	end
 
-	-- Trono do Arquiteto (-1905 -> Segredo S15, alcançável navegando pelo Lago Astral!)
+	-- Observatório Astral Escalonado do Arquiteto (-1905 -> Segredo S15!)
 	createPart({
-		Name = "ArchitectThronePlatform",
-		Size = Vector3.new(54, 6, 54),
-		CFrame = CFrame.new(0, 3.5, -1905),
-		Color = Color3.fromRGB(24, 20, 48),
+		Name = "ArchitectBaseStep",
+		Size = Vector3.new(4.2, 68, 68),
+		CFrame = CFrame.new(0, 3.0, -1905) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(28, 22, 54),
 		Material = Enum.Material.Marble,
+		Shape = Enum.PartType.Cylinder,
 		Parent = b5,
 	})
+	createPart({
+		Name = "ArchitectThronePlatform",
+		Size = Vector3.new(3.6, 52, 52),
+		CFrame = CFrame.new(0, 6.2, -1905) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(38, 30, 72),
+		Material = Enum.Material.Marble,
+		Shape = Enum.PartType.Cylinder,
+		Parent = b5,
+	})
+	createPart({
+		Name = "ArchitectGoldRing",
+		Size = Vector3.new(0.4, 34, 34),
+		CFrame = CFrame.new(0, 8.2, -1905) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(234, 184, 62),
+		Material = Enum.Material.Metal,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		Parent = b5,
+	})
+	for ap = 1, 6 do
+		local ang = math.rad(ap * 60)
+		createPart({
+			Name = `AstralObservatoryPillar_{ap}`,
+			Size = Vector3.new(22, 2.8, 2.8),
+			CFrame = CFrame.new(math.cos(ang) * 21, 18, -1905 + math.sin(ang) * 21)
+				* CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(234, 184, 62),
+			Material = Enum.Material.Metal,
+			Shape = Enum.PartType.Cylinder,
+			Parent = b5,
+		})
+	end
 
 	-- =========================================================================
-	-- OS 15 ALTARES / ARTEFATOS SECRETOS DE EXPLORAÇÃO
+	-- OS 15 SEGREDOS TEMÁTICOS ESCULPIDOS (Com Raycast de Solo + Segredo de Verdade!)
+	-- Sem esferas neon genéricas e sem placas gigantes entregando a posição de longe!
 	-- =========================================================================
+	local groundRayParams = RaycastParams.new()
+	groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
+	groundRayParams.FilterDescendantsInstances = { secretsFolder }
+	groundRayParams.IgnoreWater = true
+
 	for _, secret in ipairs(ExplorationConfig.Secrets) do
 		local col = Color3.fromHex(secret.ColorHex)
 		local node = Instance.new("Model")
 		node.Name = `Secret_{secret.Id}`
 		node.Parent = secretsFolder
 
+		-- Snap automático ao solo firme via Raycast (impossível flutuar fora de uma ilha!)
+		local hit = workspace:Raycast(
+			Vector3.new(secret.Position.X, secret.Position.Y + 26, secret.Position.Z),
+			Vector3.new(0, -64, 0),
+			groundRayParams
+		)
+		local basePos = if hit then hit.Position else secret.Position
+
+		-- Base discreta natural (ancora o ProximityPrompt em contato real com o terreno)
 		local plinth = createPart({
 			Name = "Plinth",
-			Size = Vector3.new(3.2, 2.4, 3.2),
-			CFrame = CFrame.new(secret.Position - Vector3.new(0, 1.2, 0)),
-			Color = Color3.fromRGB(30, 41, 59),
-			Material = Enum.Material.Marble,
-			Parent = node,
-		})
-
-		local orb = createPart({
-			Name = "ArtifactOrb",
-			Size = Vector3.new(2.1, 2.1, 2.1),
-			CFrame = CFrame.new(secret.Position + Vector3.new(0, 1.1, 0)),
-			Color = col,
-			Material = Enum.Material.Neon,
-			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(2.2, 0.45, 2.2),
+			CFrame = CFrame.new(basePos + Vector3.new(0, 0.22, 0)),
+			Color = Color3.fromRGB(72, 64, 56),
+			Material = Enum.Material.Rock,
 			CanCollide = false,
+			Transparency = 0.85,
 			Parent = node,
 		})
-		node.PrimaryPart = orb
 
+		local visualRoot: BasePart
+		local kind = secret.PropKind
+		if kind == "Book" then
+			-- Diário / Códice de couro aberto com páginas creme e fita dourada!
+			local coverL = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(1.5, 0.16, 1.9),
+				CFrame = CFrame.new(basePos + Vector3.new(-0.55, 0.55, 0))
+					* CFrame.Angles(0, math.rad(18), math.rad(16)),
+				Color = Color3.fromRGB(96, 48, 28),
+				Material = Enum.Material.Leather,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "BookCoverR",
+				Size = Vector3.new(1.5, 0.16, 1.9),
+				CFrame = CFrame.new(basePos + Vector3.new(0.55, 0.55, 0))
+					* CFrame.Angles(0, math.rad(18), math.rad(-16)),
+				Color = Color3.fromRGB(96, 48, 28),
+				Material = Enum.Material.Leather,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "BookPages",
+				Size = Vector3.new(2.1, 0.22, 1.72),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.64, 0))
+					* CFrame.Angles(0, math.rad(18), 0),
+				Color = Color3.fromRGB(246, 236, 210),
+				Material = Enum.Material.Sandstone,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "BookSeal",
+				Size = Vector3.new(0.28, 0.26, 0.85),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.68, 0.35))
+					* CFrame.Angles(0, math.rad(18), 0),
+				Color = col,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+				Parent = node,
+			})
+			visualRoot = coverL
+		elseif kind == "Seashell" then
+			-- Concha espiralada perolada escondida entre 2 pedras costeiras!
+			for r = 1, 3 do
+				local ang = math.rad(r * 115)
+				createPart({
+					Name = `ShellRock_{r}`,
+					Size = Vector3.new(2.2, 1.4, 2.0),
+					CFrame = CFrame.new(
+						basePos + Vector3.new(math.cos(ang) * 1.4, 0.5, math.sin(ang) * 1.4)
+					),
+					Color = Color3.fromRGB(128, 122, 112),
+					Material = Enum.Material.Rock,
+					CanCollide = false,
+					Parent = node,
+				})
+			end
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(1.5, 1.0, 1.8),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.65, 0))
+					* CFrame.Angles(math.rad(-12), math.rad(35), 0),
+				Color = Color3.fromRGB(238, 224, 206),
+				Material = Enum.Material.Marble,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "ShellSpiral",
+				Size = Vector3.new(0.95, 0.8, 1.25),
+				CFrame = CFrame.new(basePos + Vector3.new(0.35, 0.82, 0.25))
+					* CFrame.Angles(0, math.rad(45), math.rad(25)),
+				Color = col,
+				Material = Enum.Material.Glass,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "PearlClam" then
+			-- Ostra gigante aberta com Pérola de Atlante cintilante!
+			createPart({
+				Name = "ClamBottom",
+				Size = Vector3.new(2.8, 0.55, 2.6),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.38, 0)),
+				Color = Color3.fromRGB(186, 178, 168),
+				Material = Enum.Material.Limestone,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "ClamLid",
+				Size = Vector3.new(2.7, 0.45, 2.4),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.45, -1.1))
+					* CFrame.Angles(math.rad(-58), 0, 0),
+				Color = Color3.fromRGB(168, 162, 154),
+				Material = Enum.Material.Limestone,
+				CanCollide = false,
+				Parent = node,
+			})
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(1.35, 1.35, 1.35),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.05, 0.1)),
+				Color = col,
+				Material = Enum.Material.Glass,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "Telescope" then
+			-- Luneta náutica de latão sobre tripé de madeira
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(2.6, 0.55, 0.55),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.85, 0))
+					* CFrame.Angles(0, math.rad(45), math.rad(14)),
+				Color = Color3.fromRGB(218, 172, 68),
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "TelescopeStand",
+				Size = Vector3.new(0.28, 1.75, 0.28),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.9, 0)),
+				Color = Color3.fromRGB(88, 56, 32),
+				Material = Enum.Material.Wood,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "Crystal" or kind == "Heart" then
+			-- Drusa de cristais facetados (brilho suave e elegante)
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(0.9, 2.3, 0.9),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.15, 0))
+					* CFrame.Angles(math.rad(10), math.rad(25), math.rad(-8)),
+				Color = col,
+				Material = Enum.Material.Glass,
+				CanCollide = false,
+				Parent = node,
+			})
+			for side = -1, 1, 2 do
+				createPart({
+					Name = "CrystalShard",
+					Size = Vector3.new(0.6, 1.5, 0.6),
+					CFrame = CFrame.new(basePos + Vector3.new(side * 0.65, 0.75, side * 0.25))
+						* CFrame.Angles(math.rad(-18), 0, math.rad(side * 28)),
+					Color = col,
+					Material = Enum.Material.Neon,
+					Transparency = 0.22,
+					CanCollide = false,
+					Parent = node,
+				})
+			end
+		elseif kind == "Brazier" then
+			-- Braseiro de ferro forjado com brasas vivas
+			createPart({
+				Name = "BrazierBowl",
+				Size = Vector3.new(1.0, 2.4, 2.4),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.95, 0))
+					* CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.fromRGB(36, 38, 44),
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = node,
+			})
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(1.5, 0.85, 1.5),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.45, 0)),
+				Color = col,
+				Material = Enum.Material.CrackedLava,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "Coin" or kind == "Astrolabe" then
+			-- Medalhão / Astrolábio antigo em latão
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(0.28, 1.9, 1.9),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.15, 0))
+					* CFrame.Angles(0, math.rad(35), math.rad(15)),
+				Color = Color3.fromRGB(234, 184, 62),
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "Key" then
+			-- Chave forjada de ferro negro
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(0.28, 0.28, 2.2),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.55, 0))
+					* CFrame.Angles(0, math.rad(42), 0),
+				Color = Color3.fromRGB(48, 52, 62),
+				Material = Enum.Material.Metal,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "KeyRing",
+				Size = Vector3.new(0.24, 0.95, 0.95),
+				CFrame = CFrame.new(basePos + Vector3.new(-0.65, 0.55, -0.75))
+					* CFrame.Angles(0, math.rad(42), math.rad(90)),
+				Color = Color3.fromRGB(224, 178, 84),
+				Material = Enum.Material.Metal,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = node,
+			})
+		elseif kind == "Lotus" then
+			-- Flor Bioluminescente em pétalas
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(0.9, 0.7, 0.9),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 0.65, 0)),
+				Color = col,
+				Material = Enum.Material.Neon,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = node,
+			})
+			for p = 1, 5 do
+				local a = math.rad(p * 72)
+				createPart({
+					Name = `Petal_{p}`,
+					Size = Vector3.new(0.65, 0.18, 1.3),
+					CFrame = CFrame.new(
+						basePos + Vector3.new(math.cos(a) * 0.75, 0.52, math.sin(a) * 0.75)
+					) * CFrame.Angles(math.rad(-18), -a + math.rad(90), 0),
+					Color = col,
+					Material = Enum.Material.Glass,
+					CanCollide = false,
+					Parent = node,
+				})
+			end
+		else
+			-- Pedra Rúnica esculpida
+			visualRoot = createPart({
+				Name = "ArtifactVisual",
+				Size = Vector3.new(1.5, 2.3, 0.65),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.15, 0))
+					* CFrame.Angles(0, math.rad(25), math.rad(-6)),
+				Color = Color3.fromRGB(42, 46, 56),
+				Material = Enum.Material.Basalt,
+				CanCollide = false,
+				Parent = node,
+			})
+			createPart({
+				Name = "RuneGlow",
+				Size = Vector3.new(0.8, 1.3, 0.72),
+				CFrame = CFrame.new(basePos + Vector3.new(0, 1.2, 0))
+					* CFrame.Angles(0, math.rad(25), math.rad(-6)),
+				Color = col,
+				Material = Enum.Material.Neon,
+				Transparency = 0.25,
+				CanCollide = false,
+				Parent = node,
+			})
+		end
+		node.PrimaryPart = visualRoot
+
+		-- Brilho sutil de curta distância (segredo de verdade: ZERO placa entregando de longe!)
 		local light = Instance.new("PointLight")
 		light.Color = col
-		light.Range = 22
-		light.Brightness = 2.2
-		light.Parent = orb
+		light.Range = 11
+		light.Brightness = 0.9
+		light.Parent = visualRoot
 
-		addWorldSign(orb, `✦ {secret.Name}`, col, Vector2.new(8.5, 1.8), 2.8, 38)
+		local glint = Instance.new("ParticleEmitter")
+		glint.Name = "SecretGlint"
+		glint.Color = ColorSequence.new(col, Color3.fromRGB(255, 249, 236))
+		glint.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		glint.Lifetime = NumberRange.new(0.8, 1.4)
+		glint.Speed = NumberRange.new(0.6, 1.5)
+		glint.Rate = 4
+		glint.LightEmission = 0.7
+		glint.Parent = visualRoot
 
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "SecretPrompt"
-		prompt.ObjectText = "Segredo Ancestral"
-		prompt.ActionText = `Coletar: {secret.Name}`
-		prompt.MaxActivationDistance = 12
+		prompt.ObjectText = "Segredo Descoberto"
+		prompt.ActionText = `Examinar: {secret.Name}`
+		prompt.MaxActivationDistance = 10
 		prompt.HoldDuration = 0.2
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = plinth
+	end
+
+	-- =========================================================================
+	-- 3 CAVERNAS SUBMERSAS + FENDAS DE BOLHAS DE OXIGÊNIO + 15 COLETÁVEIS À MÃO!
+	-- =========================================================================
+	local forageFolder = Instance.new("Folder")
+	forageFolder.Name = "ForageNodes"
+	forageFolder.Parent = world
+
+	local underwaterCaves = {
+		{
+			Name = "GrutaSubmersa_Solis",
+			ZoneId = "Shallows",
+			Center = Vector3.new(-165, -15, -125),
+			Color = Color3.fromRGB(45, 212, 191),
+			RockColor = Color3.fromRGB(68, 76, 82),
+			ItemLabel = "Ostra Submersa",
+		},
+		{
+			Name = "GrutaSubmersa_Cristal",
+			ZoneId = "CoralReef",
+			Center = Vector3.new(-125, -15, -440),
+			Color = Color3.fromRGB(167, 139, 250),
+			RockColor = Color3.fromRGB(42, 54, 64),
+			ItemLabel = "Drusa Submersa",
+		},
+		{
+			Name = "GrutaSubmersa_Termal",
+			ZoneId = "VolcanicCaldera",
+			Center = Vector3.new(115, -15, -900),
+			Color = Color3.fromRGB(251, 146, 60),
+			RockColor = Color3.fromRGB(36, 32, 38),
+			ItemLabel = "Ânfora Termal",
+		},
+	}
+
+	for cIdx, cave in ipairs(underwaterCaves) do
+		local cFolder = Instance.new("Folder")
+		cFolder.Name = cave.Name
+		cFolder.Parent = world
+
+		-- Arco rochoso submerso que forma a gruta no fundo do mar (Y = -17..-5)
+		for seg = -2, 2 do
+			local ang = math.rad(seg * 32)
+			createPart({
+				Name = `CaveRib_{seg}`,
+				Size = Vector3.new(9, 14, 34),
+				CFrame = CFrame.new(
+					cave.Center + Vector3.new(math.sin(ang) * 20, math.cos(ang) * 11, 0)
+				) * CFrame.Angles(0, 0, -ang),
+				Color = cave.RockColor,
+				Material = Enum.Material.Rock,
+				Parent = cFolder,
+			})
+		end
+
+		-- Boia discreta na superfície marcando a área de mergulho
+		local buoy = createPart({
+			Name = `DiveMarkerBuoy_{cIdx}`,
+			Size = Vector3.new(3.2, 2.2, 3.2),
+			CFrame = CFrame.new(cave.Center.X, 0.7, cave.Center.Z),
+			Color = cave.Color,
+			Material = Enum.Material.SmoothPlastic,
+			Shape = Enum.PartType.Cylinder,
+			CanCollide = false,
+			Parent = cFolder,
+		})
+		addWorldSign(
+			buoy,
+			`🫧 Gruta Submersa · Mergulhe!`,
+			cave.Color,
+			Vector2.new(11, 2.4),
+			3.2,
+			95
+		)
+
+		-- 2 Fendas de Bolhas de Oxigênio (recarregam 100% do Fôlego ao encostar!)
+		for vSide = -1, 1, 2 do
+			local vent = createPart({
+				Name = `AirBubbleVent_{cIdx}_{vSide}`,
+				Size = Vector3.new(4.2, 1.4, 4.2),
+				CFrame = CFrame.new(cave.Center + Vector3.new(vSide * 10, -2.5, vSide * 6)),
+				Color = Color3.fromRGB(224, 242, 254),
+				Material = Enum.Material.Rock,
+				Shape = Enum.PartType.Cylinder,
+				CanCollide = false,
+				Parent = cFolder,
+			})
+			CollectionService:AddTag(vent, "AirBubbleVent")
+
+			local bubbles = Instance.new("ParticleEmitter")
+			bubbles.Color = ColorSequence.new(Color3.fromRGB(224, 242, 254), cave.Color)
+			bubbles.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.55),
+				NumberSequenceKeypoint.new(1, 1.1),
+			})
+			bubbles.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.2),
+				NumberSequenceKeypoint.new(1, 0.9),
+			})
+			bubbles.Lifetime = NumberRange.new(2.2, 3.6)
+			bubbles.Speed = NumberRange.new(5, 9)
+			bubbles.SpreadAngle = Vector2.new(14, 14)
+			bubbles.Rate = 8
+			bubbles.Parent = vent
+
+			local vLight = Instance.new("PointLight")
+			vLight.Color = Color3.fromRGB(186, 230, 253)
+			vLight.Range = 20
+			vLight.Brightness = 1.1
+			vLight.Parent = vent
+		end
+
+		-- 5 Nós de Coleta Manual (Ostras / Drusas / Ânforas no chão da caverna!)
+		for fIdx = 1, 5 do
+			local fAng = math.rad(fIdx * 72)
+			local fPos = cave.Center + Vector3.new(math.cos(fAng) * 11, -2.2, math.sin(fAng) * 12)
+			local fModel = Instance.new("Model")
+			fModel.Name = `Forage_{cave.ZoneId}_{fIdx}`
+			fModel:SetAttribute("ZoneId", cave.ZoneId)
+			fModel.Parent = forageFolder
+
+			local shell = createPart({
+				Name = "ForageCore",
+				Size = Vector3.new(2.2, 1.5, 2.2),
+				CFrame = CFrame.new(fPos) * CFrame.Angles(0, fAng, 0),
+				Color = cave.Color,
+				Material = Enum.Material.Glass,
+				Shape = Enum.PartType.Ball,
+				CanCollide = false,
+				Parent = fModel,
+			})
+			fModel.PrimaryPart = shell
+
+			local fLight = Instance.new("PointLight")
+			fLight.Color = cave.Color
+			fLight.Range = 14
+			fLight.Brightness = 1.0
+			fLight.Parent = shell
+
+			local fPrompt = Instance.new("ProximityPrompt")
+			fPrompt.Name = "ForagePrompt"
+			fPrompt.ObjectText = cave.ItemLabel
+			fPrompt.ActionText = "🫧 Coletar à Mão"
+			fPrompt.MaxActivationDistance = 12
+			fPrompt.HoldDuration = 0.25
+			fPrompt.RequiresLineOfSight = false
+			fPrompt.Parent = shell
+		end
 	end
 end
 

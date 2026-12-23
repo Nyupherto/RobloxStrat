@@ -19,6 +19,10 @@ local currentState: WeatherState? = nil
 local bannerLabel: TextLabel? = nil
 local bannerStroke: UIStroke? = nil
 
+function WeatherVisualController.IsClearWeather(): boolean
+	return currentState == nil or currentState.WeatherId == "Clear"
+end
+
 local function buildWeatherBanner(): ()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local screenGui = Instance.new("ScreenGui")

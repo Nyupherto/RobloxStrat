@@ -17,15 +17,15 @@ export type WeatherDef = {
 local WEATHER_LIST: { WeatherDef } = {
 	{
 		Id = "Clear",
-		Name = "Mar Calmo",
+		Name = "Pôr do Sol Tropical",
 		DurationSeconds = 900,
 		LuckMultiplier = 1.0,
 		MutationChanceBonus = 0,
 		WeightMultiplier = 1.0,
-		AmbientHex = "#94A3B8",
-		FogColorHex = "#BAE6FD",
-		ClockTime = 13.5,
-		Brightness = 2.4,
+		AmbientHex = "#E8B996",
+		FogColorHex = "#FFD4AE",
+		ClockTime = 17.1,
+		Brightness = 2.55,
 		IsNaturalCycle = true,
 	},
 	{

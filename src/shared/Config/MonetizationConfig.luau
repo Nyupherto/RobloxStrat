@@ -32,6 +32,14 @@ export type ForeverPackTier = {
 -- IDs em 0 ativam modo de simulação seguro no Roblox Studio (IsStudio = true)
 local PASSES: { PassDef } = {
 	{
+		Key = "RemoteSell",
+		Name = "Mercador Portátil",
+		Description = "Venda todas as relíquias da mochila de qualquer lugar do oceano!",
+		GamePassId = 0,
+		GiftProductId = 0,
+		DisplayRobux = 149,
+	},
+	{
 		Key = "FastBoatTeleport",
 		Name = "Teleporte & Barco 2x",
 		Description = "Teleporte instantâneo para zonas desbloqueadas.",
@@ -147,8 +155,8 @@ local FOREVER_PACK: { ForeverPackTier } = {
 		IsFree = true,
 		ProductKey = nil,
 		DisplayRobux = 0,
-		RewardLabel = "250 Moedas",
-		RewardCoins = 250,
+		RewardLabel = "120 Moedas",
+		RewardCoins = 120,
 		RewardBoostId = nil,
 		RewardBoostSeconds = nil,
 	},

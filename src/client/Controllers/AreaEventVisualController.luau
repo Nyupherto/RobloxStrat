@@ -179,6 +179,85 @@ local function createHotspotVisual(ev: AreaEventState): HotspotVisual
 	}
 end
 
+local function spawnFallingMagmaBoulder(centerPos: Vector3, radius: number): ()
+	local offsetX = (math.random() - 0.5) * radius * 1.3
+	local offsetZ = (math.random() - 0.5) * radius * 1.3
+	local targetPos = Vector3.new(centerPos.X + offsetX, 0.2, centerPos.Z + offsetZ)
+	local startPos = targetPos
+		+ Vector3.new(
+			(math.random() - 0.5) * 42,
+			68 + math.random() * 24,
+			(math.random() - 0.5) * 42
+		)
+
+	local boulder = Instance.new("Part")
+	boulder.Name = "FallingMagmaBoulder"
+	boulder.Shape = Enum.PartType.Ball
+	boulder.Size = Vector3.new(3.2, 3.2, 3.2)
+	boulder.Color = Color3.fromRGB(249, 115, 22)
+	boulder.Material = Enum.Material.CrackedLava
+	boulder.Anchored = true
+	boulder.CanCollide = false
+	boulder.CFrame = CFrame.new(startPos)
+	boulder.Parent = workspace
+
+	local trail = Instance.new("ParticleEmitter")
+	trail.Color = ColorSequence.new(Color3.fromRGB(251, 146, 60), Color3.fromRGB(64, 58, 56))
+	trail.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.8),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	trail.Lifetime = NumberRange.new(0.45, 0.85)
+	trail.Rate = 22
+	trail.Speed = NumberRange.new(1, 3)
+	trail.Parent = boulder
+
+	task.spawn(function()
+		local elapsed = 0
+		local dur = 1.35
+		while elapsed < dur and boulder.Parent do
+			elapsed += RunService.RenderStepped:Wait()
+			local a = math.clamp(elapsed / dur, 0, 1)
+			local pos = startPos:Lerp(targetPos, a)
+			local arc = math.sin(a * math.pi) * 9
+			boulder.Position = Vector3.new(pos.X, pos.Y + arc, pos.Z)
+		end
+		if boulder.Parent then
+			-- Splash de vapor termal ao atingir o mar!
+			local splash = Instance.new("Part")
+			splash.Size = Vector3.new(2, 1, 2)
+			splash.Position = targetPos + Vector3.new(0, 0.5, 0)
+			splash.Anchored = true
+			splash.CanCollide = false
+			splash.Transparency = 1
+			splash.Parent = workspace
+			local steam = Instance.new("ParticleEmitter")
+			steam.Color =
+				ColorSequence.new(Color3.fromRGB(248, 240, 232), Color3.fromRGB(251, 146, 60))
+			steam.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 2.5),
+				NumberSequenceKeypoint.new(1, 6.5),
+			})
+			steam.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.3),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			steam.Lifetime = NumberRange.new(0.8, 1.4)
+			steam.Speed = NumberRange.new(6, 15)
+			steam.SpreadAngle = Vector2.new(55, 55)
+			steam.Rate = 0
+			steam.Parent = splash
+			steam:Emit(18)
+			boulder:Destroy()
+			task.delay(1.8, function()
+				if splash.Parent then
+					splash:Destroy()
+				end
+			end)
+		end
+	end)
+end
+
 function AreaEventVisualController.Init(): ()
 	-- Sem dependências síncronas
 end
@@ -193,6 +272,25 @@ function AreaEventVisualController.Start(): ()
 		clearVisuals()
 		for _, ev in ipairs(events) do
 			table.insert(activeVisuals, createHotspotVisual(ev))
+		end
+	end)
+
+	-- Efeitos ambientais exclusivos por evento (Chuva de Magma na Caldeira, Estrelas no Santuário!)
+	task.spawn(function()
+		while true do
+			task.wait(2.4)
+			local char = Players.LocalPlayer.Character
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			if root and root:IsA("BasePart") then
+				for _, v in ipairs(activeVisuals) do
+					if
+						v.State.ZoneId == "VolcanicCaldera"
+						and (root.Position - v.BasePos).Magnitude < 320
+					then
+						spawnFallingMagmaBoulder(v.BasePos, v.State.Radius)
+					end
+				end
+			end
 		end
 	end)
 

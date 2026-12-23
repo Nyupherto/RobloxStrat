@@ -30,10 +30,10 @@ function RelicValueCalc.GetSellValue(relic: RelicInstance): number
 	return math.max(1, math.floor(def.BaseValue * weightFactor * mutationMult + 0.5))
 end
 
--- Renda passiva da Galeria Flutuante por segundo (~5% do valor de venda por minuto)
+-- Renda passiva calibrada da Galeria Flutuante (~2.2% do valor de venda por minuto p/ não ofuscar a pesca ativa!)
 function RelicValueCalc.GetIncomePerSecond(relic: RelicInstance): number
 	local sellValue = RelicValueCalc.GetSellValue(relic)
-	return math.max(0.5, (sellValue * 0.05) / 60)
+	return math.max(0.25, (sellValue * 0.022) / 60)
 end
 
 function RelicValueCalc.FormatNumber(amount: number): string

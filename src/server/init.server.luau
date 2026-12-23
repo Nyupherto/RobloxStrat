@@ -11,6 +11,7 @@ local AnnouncementService = require(script.Services.AnnouncementService)
 local WeatherService = require(script.Services.WeatherService)
 local AreaEventService = require(script.Services.AreaEventService)
 local ExplorationService = require(script.Services.ExplorationService)
+local ForagingService = require(script.Services.ForagingService)
 local BoatService = require(script.Services.BoatService)
 local SkillTreeService = require(script.Services.SkillTreeService)
 local MonetizationService = require(script.Services.MonetizationService)
@@ -34,6 +35,7 @@ local SERVICES: { ServiceModule } = {
 	WeatherService,
 	AreaEventService,
 	ExplorationService,
+	ForagingService,
 	BoatService,
 	SkillTreeService,
 	MonetizationService,

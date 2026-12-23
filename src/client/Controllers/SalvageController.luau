@@ -28,8 +28,9 @@ local toastFrame: Frame? = nil
 local toastLabel: TextLabel? = nil
 local toastStroke: UIStroke? = nil
 
-local ftueBeam: Beam? = nil
 local ftueTargetPart: Part? = nil
+local ftueWaypointRing: Part? = nil
+local ftueChevrons: { BasePart } = {}
 local guidePopupFrame: Frame? = nil
 local guidePopupTitle: TextLabel? = nil
 local guidePopupDesc: TextLabel? = nil
@@ -37,6 +38,11 @@ local comboFrame: Frame? = nil
 local comboValueLabel: TextLabel? = nil
 local guideDismissedStep: number = 0
 local lastBeamProximityCheck = 0
+local requireRemoteSellCallback: (() -> ())? = nil
+
+function SalvageController.SetRequireRemoteSellCallback(fn: () -> ()): ()
+	requireRemoteSellCallback = fn
+end
 
 local GUIDE_STEPS: { [number]: { Title: string, Desc: string, TargetPos: Vector3? } } = {
 	[1] = {
@@ -128,8 +134,11 @@ local function updateFtueBeam(): ()
 	end
 
 	if not guideInfo or not guideInfo.TargetPos then
-		if ftueBeam then
-			ftueBeam.Enabled = false
+		for _, ch in ipairs(ftueChevrons) do
+			ch.Transparency = 1
+		end
+		if ftueWaypointRing then
+			ftueWaypointRing.Transparency = 1
 		end
 		return
 	end
@@ -144,44 +153,55 @@ local function updateFtueBeam(): ()
 		part.CanCollide = false
 		part.Transparency = 1
 		part.Parent = workspace
-		local att1 = Instance.new("Attachment")
-		att1.Name = "TargetAtt"
-		att1.Parent = part
 		ftueTargetPart = part
+
+		-- Anel pulsante dourado no destino para leitura intuitiva (sem "tubo azul"!)
+		local ring = Instance.new("Part")
+		ring.Name = "FTUEWaypointRing"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.24, 7.6, 7.6)
+		ring.Color = Color3.fromRGB(253, 224, 71)
+		ring.Material = Enum.Material.Neon
+		ring.Transparency = 0.35
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.Parent = workspace
+		ftueWaypointRing = ring
+
+		-- 6 setas 3D douradas (Wedges flutuantes) deslizando em direção ao objetivo — ZERO asset externo quebrado!
+		for idx = 1, 6 do
+			local arrow = Instance.new("WedgePart")
+			arrow.Name = `FTUEChevron_{idx}`
+			arrow.Size = Vector3.new(0.28, 1.05, 1.45)
+			arrow.Color = if idx % 2 == 0
+				then Color3.fromRGB(253, 224, 71)
+				else Color3.fromRGB(45, 212, 191)
+			arrow.Material = Enum.Material.Neon
+			arrow.Transparency = 0.22
+			arrow.Anchored = true
+			arrow.CanCollide = false
+			arrow.CastShadow = false
+			arrow.Parent = workspace
+			table.insert(ftueChevrons, arrow)
+		end
 	end
 
 	(ftueTargetPart :: Part).Position = targetPosition
-
-	local rootAtt = root:FindFirstChild("FTUERootAtt")
-	if not rootAtt then
-		local created = Instance.new("Attachment")
-		created.Name = "FTUERootAtt"
-		created.Position = Vector3.new(0, 2.2, 0)
-		created.Parent = root
-		rootAtt = created
-	elseif rootAtt:IsA("Attachment") then
-		rootAtt.Position = Vector3.new(0, 2.2, 0)
+	if ftueWaypointRing then
+		ftueWaypointRing.CFrame = CFrame.new(targetPosition - Vector3.new(0, 1.0, 0))
+			* CFrame.Angles(0, 0, math.rad(90))
 	end
 
-	if not ftueBeam then
-		local beam = Instance.new("Beam")
-		beam.Name = "FTUEGuideBeam"
-		beam.Width0 = 0.45
-		beam.Width1 = 0.45
-		beam.Color = ColorSequence.new(Color3.fromRGB(56, 189, 248))
-		beam.Transparency = NumberSequence.new(0.28)
-		beam.LightEmission = 0.9
-		beam.FaceCamera = true
-		beam.Parent = workspace
-		ftueBeam = beam
-	end
-
-	local beam = ftueBeam :: Beam
-	beam.Attachment0 = rootAtt :: Attachment
-	beam.Attachment1 = (ftueTargetPart :: Part):FindFirstChild("TargetAtt") :: Attachment
-	-- Some automaticamente quando o jogador chega perto do objetivo (<= 16 studs)!
 	local dist = (root.Position - targetPosition).Magnitude
-	beam.Enabled = dist > 16
+	local showGuide = dist > 16
+	if ftueWaypointRing then
+		ftueWaypointRing.Transparency = if showGuide then 0.35 else 1
+	end
+	if not showGuide then
+		for _, ch in ipairs(ftueChevrons) do
+			ch.Transparency = 1
+		end
+	end
 end
 
 local function buildMobileFriendlyUI(): ()
@@ -568,41 +588,23 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 	spawnWaterSplashVFX(bobberPos, accentColor)
 	AudioController.PlaySFX("WaterSplash")
 
-	-- Fase 3: Boia flutuando nas ondas (0.45s) e mergulho com alerta "!"
+	-- Fase 3: Breve flutuação natural pós-splash (0.26s) e entrada fluida no minigame (sem BiteAlert redundante!)
 	local bobTime = 0
-	while bobTime < 0.45 and flyBobber.Parent do
+	while bobTime < 0.26 and flyBobber.Parent do
 		local dt = RunService.RenderStepped:Wait()
 		bobTime += dt
 		flyBobber.Position =
-			Vector3.new(bobberPos.X, bobberPos.Y + math.sin(bobTime * 14) * 0.22, bobberPos.Z)
+			Vector3.new(bobberPos.X, bobberPos.Y + math.sin(bobTime * 14) * 0.20, bobberPos.Z)
 	end
 
-	-- Alerta visual "!" + som de fisgada sobre a boia
 	if flyBobber.Parent then
-		AudioController.PlaySFX("BiteAlert")
-		flyBobber.Position = bobberPos - Vector3.new(0, 0.9, 0)
-		local biteGui = Instance.new("BillboardGui")
-		biteGui.Size = UDim2.fromOffset(42, 42)
-		biteGui.StudsOffset = Vector3.new(0, 2.4, 0)
-		biteGui.AlwaysOnTop = true
-		biteGui.Parent = flyBobber
-		local excl = Instance.new("TextLabel")
-		excl.Size = UDim2.fromScale(1, 1)
-		excl.BackgroundTransparency = 1
-		excl.Font = Enum.Font.GothamBold
-		excl.TextScaled = true
-		excl.TextColor3 = Color3.fromRGB(250, 204, 21)
-		excl.TextStrokeTransparency = 0.2
-		excl.Text = "!"
-		excl.Parent = biteGui
-		task.wait(0.22)
 		flyBobber:Destroy()
 	end
 	if startAtt and startAtt.Parent then
 		startAtt:Destroy()
 	end
 
-	-- Fase 4: Abre o Minigame calibrado por raridade!
+	-- Fase 4: Abre o Minigame calibrado por raridade + inicia som dinâmico da roldana!
 	local prof = if type(payload.DifficultyProfile) == "table"
 		then payload.DifficultyProfile
 		else nil
@@ -621,6 +623,8 @@ local function playParabolicCastAndOpenMinigame(payload: any): ()
 	progress = 0.24
 	elapsedMinigame = 0
 	isCastingAnim = false
+
+	AudioController.StartReelLoop()
 
 	if statusLabel then
 		local tierTag = if prof and type(prof.TierLabel) == "string"
@@ -643,6 +647,7 @@ local function finishMinigame(succeeded: boolean): ()
 	activeToken = nil
 	isCastingAnim = false
 	isHoldingInput = false
+	AudioController.StopReelLoop()
 	if minigameFrame then
 		minigameFrame.Visible = false
 	end
@@ -655,22 +660,49 @@ local function finishMinigame(succeeded: boolean): ()
 end
 
 local function onRenderStep(dt: number): ()
-	-- Atualiza visibilidade do Beam guia por proximidade (a cada 0.2s — some ao chegar no objetivo!)
+	-- Anima as 6 setas 3D douradas deslizando suavemente em direção ao objetivo + pulso no anel de chão
 	lastBeamProximityCheck += dt
-	if lastBeamProximityCheck >= 0.2 then
-		lastBeamProximityCheck = 0
-		if ftueBeam and ftueTargetPart then
-			local character = localPlayer.Character
-			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-			if root and root:IsA("BasePart") then
-				local prof = StateController.GetProfile()
-				local step = if prof then prof.Progression.TutorialStep else 99
-				local hasTarget = GUIDE_STEPS[step] ~= nil and GUIDE_STEPS[step].TargetPos ~= nil
-				if hasTarget then
-					ftueBeam.Enabled = (root.Position - ftueTargetPart.Position).Magnitude > 16
-				else
-					ftueBeam.Enabled = false
+	if ftueTargetPart and #ftueChevrons > 0 then
+		local character = localPlayer.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local prof = StateController.GetProfile()
+		local step = if prof then prof.Progression.TutorialStep else 99
+		local hasTarget = GUIDE_STEPS[step] ~= nil and GUIDE_STEPS[step].TargetPos ~= nil
+		if root and root:IsA("BasePart") and hasTarget then
+			local targetPosVec = ftueTargetPart.Position
+			local delta = targetPosVec - root.Position
+			local dist = delta.Magnitude
+			local show = dist > 16
+			if ftueWaypointRing then
+				local pulse = 7.4 + math.sin(os.clock() * 4.2) * 0.85
+				ftueWaypointRing.Size = Vector3.new(0.24, pulse, pulse)
+				ftueWaypointRing.Transparency = if show then 0.35 else 1
+			end
+			if show then
+				local tNow = os.clock() * 0.55
+				local startVec = root.Position + Vector3.new(0, 1.0, 0)
+				local endVec = targetPosVec + Vector3.new(0, 0.9, 0)
+				for idx, arrow in ipairs(ftueChevrons) do
+					local alpha = (tNow + (idx - 1) / #ftueChevrons) % 1
+					local pos = startVec:Lerp(endVec, alpha)
+					local bob = math.sin(os.clock() * 5 + idx) * 0.25
+					local cf = CFrame.lookAt(pos + Vector3.new(0, bob, 0), endVec)
+						* CFrame.Angles(0, 0, math.rad(90))
+					arrow.CFrame = cf
+					local edgeFade = math.min(alpha / 0.14, (1 - alpha) / 0.14, 1)
+					arrow.Transparency = 1 - edgeFade * 0.82
 				end
+			else
+				for _, arrow in ipairs(ftueChevrons) do
+					arrow.Transparency = 1
+				end
+			end
+		else
+			for _, arrow in ipairs(ftueChevrons) do
+				arrow.Transparency = 1
+			end
+			if ftueWaypointRing then
+				ftueWaypointRing.Transparency = 1
 			end
 		end
 	end
@@ -719,6 +751,7 @@ local function onRenderStep(dt: number): ()
 	else
 		progress = math.max(0, progress - dt * progressDrainRate)
 	end
+	AudioController.UpdateReelLoop(inside, progress)
 
 	if greenZoneFrame then
 		greenZoneFrame.Size = UDim2.new(barSize, 0, 1, 0)
@@ -813,6 +846,12 @@ function SalvageController.Start(): ()
 					comboFrame.Visible = false
 				end
 			end
+		elseif result.Status == "RequireRemoteSell" then
+			if requireRemoteSellCallback then
+				requireRemoteSellCallback()
+			elseif type(result.Message) == "string" then
+				showToast(result.Message, "#FDE047")
+			end
 		elseif result.Status == "Success" and type(result.Message) == "string" then
 			showToast(result.Message, "#4ADE80")
 		elseif result.Status == "Info" and type(result.Message) == "string" then
@@ -831,7 +870,12 @@ function SalvageController.Start(): ()
 		updateFtueBeam()
 	end)
 
+	localPlayer.CharacterRemoving:Connect(function()
+		AudioController.StopReelLoop()
+	end)
+
 	localPlayer.CharacterAdded:Connect(function()
+		AudioController.StopReelLoop()
 		task.wait(0.8)
 		updateFtueBeam()
 	end)

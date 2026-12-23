@@ -32,6 +32,7 @@ local galleryIncomeBtn: TextButton? = nil
 local modalFrame: Frame? = nil
 local modalTitle: TextLabel? = nil
 local modalScroll: ScrollingFrame? = nil
+local remoteSellModal: Frame? = nil
 local activeModal: string? = nil
 
 local tradeToggleCallback: (() -> ())? = nil
@@ -567,10 +568,21 @@ local function renderModalContent(): ()
 			zLbl.Font = Enum.Font.GothamBold
 			zLbl.TextSize = 12
 			zLbl.TextColor3 = Color3.fromHex(zone.AccentColorHex)
-			local reqStr = if unlocked
-				then "Desbloqueada"
-				elseif zone.RequiredSecrets > 0 then `Exige {zone.RequiredSecrets} Segredos`
-				else `{zone.UnlockCost}💰`
+			local reqParts: { string } = {}
+			if unlocked then
+				table.insert(reqParts, "Desbloqueada")
+			else
+				if zone.RequiredLevel > 1 then
+					table.insert(reqParts, `Nv.{zone.RequiredLevel}`)
+				end
+				if zone.RequiredSecrets > 0 then
+					table.insert(reqParts, `{zone.RequiredSecrets} Segredos`)
+				end
+				if zone.UnlockCost > 0 then
+					table.insert(reqParts, `{RelicValueCalc.FormatNumber(zone.UnlockCost)}💰`)
+				end
+			end
+			local reqStr = table.concat(reqParts, " · ")
 			zLbl.Text = `🌊 {zone.Name} ({reqStr})\n{zone.Description}`
 			zLbl.Parent = zCard
 			makePillButton(
@@ -985,6 +997,12 @@ function HUDController.OpenSection(name: string): ()
 	openModal(name)
 end
 
+function HUDController.OpenRemoteSellPrompt(): ()
+	if remoteSellModal then
+		remoteSellModal.Visible = true
+	end
+end
+
 local function toggleModal(name: string): ()
 	if not modalFrame then
 		return
@@ -1317,104 +1335,212 @@ local function buildHud(): ()
 		mixerPanel.Visible = not mixerPanel.Visible
 	end)
 
-	-- Navegação Lateral Náutica (Mobile-First 10/10: menu retrátil 2 colunas em celulares p/ ZERO colisão com thumbstick!)
+	-- Navegação Lateral Top-Grossing (Esquerda 2x2 Core compacta + Direita Meta recolhível — tela limpa!)
 	local isTouch = DeviceController.IsTouchDevice()
-	local buttons = {
-		{ Label = "🎒 Mochila", Key = "Inventory", Accent = UITheme.Colors.CyanTop },
-		{ Label = "🌟 Evolução", Key = "SkillTree", Accent = UITheme.Colors.PurpleTop },
-		{ Label = "⛵ Barcos", Key = "Boats", Accent = UITheme.Colors.EmeraldTop },
-		{ Label = "⚓ Sondas", Key = "Gear", Accent = UITheme.Colors.GoldTop },
-		{ Label = "🧭 Explorar", Key = "Explore", Accent = UITheme.Colors.PinkTop },
-		{ Label = "📖 Catálogo", Key = "Catalog", Accent = UITheme.Colors.CyanTop },
-		{ Label = "💎 Loja", Key = "Shop", Accent = UITheme.Colors.GoldTop },
-		{ Label = "🎁 Prêmios", Key = "Rewards", Accent = UITheme.Colors.EmeraldTop },
-		{ Label = "🤝 Trocas", Key = "Trade", Accent = UITheme.Colors.BorderBrass },
+	local coreButtons = {
+		{ Icon = "🎒", Short = "Mochila", Key = "Inventory", Accent = UITheme.Colors.CyanTop },
+		{ Icon = "⛵", Short = "Barcos", Key = "Boats", Accent = UITheme.Colors.EmeraldTop },
+		{ Icon = "⚓", Short = "Sondas", Key = "Gear", Accent = UITheme.Colors.GoldTop },
+		{ Icon = "🌟", Short = "Evoluir", Key = "SkillTree", Accent = UITheme.Colors.PurpleTop },
+	}
+	local metaButtons = {
+		{ Icon = "💎", Short = "Loja", Key = "Shop", Accent = UITheme.Colors.GoldTop },
+		{ Icon = "🎁", Short = "Prêmios", Key = "Rewards", Accent = UITheme.Colors.EmeraldTop },
+		{ Icon = "🧭", Short = "Explorar", Key = "Explore", Accent = UITheme.Colors.PinkTop },
+		{ Icon = "📖", Short = "Álbum", Key = "Catalog", Accent = UITheme.Colors.CyanTop },
+		{ Icon = "🤝", Short = "Trocas", Key = "Trade", Accent = UITheme.Colors.BorderBrass },
 	}
 
-	local nav = Instance.new("Frame")
-	nav.Name = "MainNav"
-	nav.Parent = screenGui
-
-	if isTouch then
-		-- No celular: botão compacto "☰ Menu" abaixo da Galeria abrindo grade de 2 colunas acima do Thumbstick!
-		nav.Size = UDim2.fromOffset(252, 218)
-		nav.Position = UDim2.fromOffset(14, 152)
-		nav.Visible = false
-		nav.ZIndex = 18
-		UITheme.ApplyNauticalPanelTexture(nav, 14)
-
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 8)
-		pad.PaddingRight = UDim.new(0, 8)
-		pad.PaddingTop = UDim.new(0, 8)
-		pad.PaddingBottom = UDim.new(0, 8)
-		pad.Parent = nav
-
-		local grid = Instance.new("UIGridLayout")
-		grid.CellSize = UDim2.fromOffset(114, 36)
-		grid.CellPadding = UDim2.fromOffset(6, 6)
-		grid.Parent = nav
-
-		UITheme.MakeGlossyButton(
-			screenGui,
-			"☰ MENU",
-			UITheme.Colors.GoldTop,
-			UITheme.Colors.GoldBot,
-			UDim2.fromOffset(104, 36),
-			UDim2.fromOffset(14, 102),
-			function()
-				nav.Visible = not nav.Visible
-			end,
-			13
-		)
-	else
-		nav.Size = UDim2.fromOffset(132, 386)
-		nav.Position = UDim2.new(0, 14, 0.5, -148)
-		nav.BackgroundTransparency = 1
-		local navLayout = Instance.new("UIListLayout")
-		navLayout.Padding = UDim.new(0, 6)
-		navLayout.Parent = nav
-	end
-
-	for _, b in ipairs(buttons) do
+	local function buildIconTile(
+		parent: Instance,
+		item: { Icon: string, Short: string, Key: string, Accent: Color3 },
+		tileW: number,
+		tileH: number,
+		onActivatedExtra: (() -> ())?
+	): TextButton
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 36)
+		btn.Name = `NavTile_{item.Key}`
+		btn.Size = UDim2.fromOffset(tileW, tileH)
 		btn.BackgroundColor3 = SURFACE_DARK
 		btn.BackgroundTransparency = 0.06
-		btn.TextColor3 = UITheme.Colors.White
-		btn.TextXAlignment = Enum.TextXAlignment.Left
-		btn.Font = Enum.Font.FredokaOne
-		btn.TextSize = if isTouch then 12 else 13
-		btn.Text = `   {b.Label}`
+		btn.Text = ""
 		btn.AutoButtonColor = false
-		btn.ZIndex = if isTouch then 19 else 2
-		btn.Parent = nav
-		UITheme.ApplyGlossyFrame(btn, 10, UITheme.Colors.BorderBrass, 1.8)
-		UITheme.ApplyTextStroke(btn, 1.4)
+		btn.ZIndex = 4
+		btn.Parent = parent
+		UITheme.ApplyGlossyFrame(btn, 12, item.Accent, 2.0)
+		UITheme.AddTopSheen(btn, 12)
 		UITheme.AttachSpring(btn, true)
 
-		local accentBar = Instance.new("Frame")
-		accentBar.Size = UDim2.new(0, 4, 0.62, 0)
-		accentBar.Position = UDim2.new(0, 4, 0.19, 0)
-		accentBar.BackgroundColor3 = b.Accent
-		accentBar.BorderSizePixel = 0
-		accentBar.ZIndex = btn.ZIndex + 1
-		accentBar.Parent = btn
-		local acCorner = Instance.new("UICorner")
-		acCorner.CornerRadius = UDim.new(1, 0)
-		acCorner.Parent = accentBar
+		local ico = Instance.new("TextLabel")
+		ico.Size = UDim2.new(1, 0, 0.58, 0)
+		ico.Position = UDim2.fromOffset(0, 2)
+		ico.BackgroundTransparency = 1
+		ico.Font = Enum.Font.FredokaOne
+		ico.TextSize = if isTouch then 20 else 23
+		ico.TextColor3 = UITheme.Colors.White
+		ico.Text = item.Icon
+		ico.Parent = btn
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -4, 0.36, 0)
+		lbl.Position = UDim2.new(0, 2, 0.60, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextSize = if isTouch then 10 else 11
+		lbl.TextColor3 = UITheme.Colors.White
+		lbl.Text = item.Short
+		lbl.Parent = btn
+		UITheme.ApplyTextStroke(lbl, 1.3)
 
 		btn.Activated:Connect(function()
-			if isTouch then
-				nav.Visible = false
+			if onActivatedExtra then
+				onActivatedExtra()
 			end
-			if b.Key == "Trade" or b.Key == "SkillTree" then
-				openModal(b.Key)
+			if item.Key == "Trade" or item.Key == "SkillTree" then
+				openModal(item.Key)
 			else
-				toggleModal(b.Key)
+				toggleModal(item.Key)
 			end
 		end)
+		return btn
 	end
+
+	-- 1. Grade 2x2 Esquerda (Ações Core — compacta e acima do Thumbstick no celular!)
+	local coreW = if isTouch then 58 else 66
+	local coreH = if isTouch then 52 else 58
+	local coreNav = Instance.new("Frame")
+	coreNav.Name = "CoreNavGrid"
+	coreNav.Size = UDim2.fromOffset(coreW * 2 + 8, coreH * 2 + 8)
+	coreNav.Position = if isTouch then UDim2.fromOffset(14, 102) else UDim2.new(0, 14, 0.5, -62)
+	coreNav.BackgroundTransparency = 1
+	coreNav.Parent = screenGui
+
+	local coreGrid = Instance.new("UIGridLayout")
+	coreGrid.CellSize = UDim2.fromOffset(coreW, coreH)
+	coreGrid.CellPadding = UDim2.fromOffset(6, 6)
+	coreGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	coreGrid.Parent = coreNav
+
+	for idx, b in ipairs(coreButtons) do
+		local tile = buildIconTile(coreNav, b, coreW, coreH, nil)
+		tile.LayoutOrder = idx
+	end
+
+	-- 2. Barra Meta Direita Compacta & Recolhível (Loja, Prêmios, Explorar, Álbum, Trocas)
+	local metaW = if isTouch then 54 else 62
+	local metaH = if isTouch then 48 else 54
+	local metaVisible = not isTouch
+
+	local metaToggle = Instance.new("TextButton")
+	metaToggle.Name = "MetaRailToggle"
+	metaToggle.Size = UDim2.fromOffset(metaW, 24)
+	metaToggle.Position = if isTouch
+		then UDim2.new(1, -(metaW + 14), 0, 74)
+		else UDim2.new(1, -(metaW + 14), 0.5, -162)
+	metaToggle.BackgroundColor3 = SURFACE_DARK
+	metaToggle.BackgroundTransparency = 0.08
+	metaToggle.Font = Enum.Font.FredokaOne
+	metaToggle.TextSize = 11
+	metaToggle.TextColor3 = UITheme.Colors.GoldTop
+	metaToggle.Text = if metaVisible then "▲ Menu" else "▼ Menu"
+	metaToggle.AutoButtonColor = false
+	metaToggle.Parent = screenGui
+	UITheme.ApplyGlossyFrame(metaToggle, 8, UITheme.Colors.BorderBrass, 1.8)
+	UITheme.AttachSpring(metaToggle, true)
+
+	local metaRail = Instance.new("Frame")
+	metaRail.Name = "MetaNavRail"
+	metaRail.Size = UDim2.fromOffset(metaW, (metaH + 6) * #metaButtons)
+	metaRail.Position = if isTouch
+		then UDim2.new(1, -(metaW + 14), 0, 102)
+		else UDim2.new(1, -(metaW + 14), 0.5, -132)
+	metaRail.BackgroundTransparency = 1
+	metaRail.Visible = metaVisible
+	metaRail.Parent = screenGui
+
+	local metaLayout = Instance.new("UIListLayout")
+	metaLayout.Padding = UDim.new(0, 6)
+	metaLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	metaLayout.Parent = metaRail
+
+	for idx, b in ipairs(metaButtons) do
+		local tile = buildIconTile(metaRail, b, metaW, metaH, function()
+			if isTouch then
+				metaVisible = false
+				metaRail.Visible = false
+				metaToggle.Text = "▼ Menu"
+			end
+		end)
+		tile.LayoutOrder = idx
+	end
+
+	metaToggle.Activated:Connect(function()
+		metaVisible = not metaVisible
+		metaRail.Visible = metaVisible
+		metaToggle.Text = if metaVisible then "▲ Menu" else "▼ Menu"
+	end)
+
+	-- 3. Popup Soft-Paywall transparente para "Vender Tudo" em alto-mar (Mercador Portátil 149 R$)
+	local rsModal = Instance.new("Frame")
+	rsModal.Name = "RemoteSellPromptModal"
+	rsModal.AnchorPoint = Vector2.new(0.5, 0.5)
+	rsModal.Size = UDim2.fromOffset(370, 214)
+	rsModal.Position = UDim2.fromScale(0.5, 0.5)
+	rsModal.Visible = false
+	rsModal.ZIndex = 24
+	rsModal.Parent = screenGui
+	UITheme.ApplyNauticalPanelTexture(rsModal, 18)
+	remoteSellModal = rsModal
+
+	local rsTitle = Instance.new("TextLabel")
+	rsTitle.Size = UDim2.new(1, -24, 0, 36)
+	rsTitle.Position = UDim2.fromOffset(12, 12)
+	rsTitle.BackgroundTransparency = 1
+	rsTitle.Font = Enum.Font.FredokaOne
+	rsTitle.TextSize = 18
+	rsTitle.TextColor3 = UITheme.Colors.GoldTop
+	rsTitle.Text = "⛵ Mercador Portátil"
+	rsTitle.Parent = rsModal
+	UITheme.ApplyTextStroke(rsTitle, 1.8)
+
+	local rsDesc = Instance.new("TextLabel")
+	rsDesc.Size = UDim2.new(1, -32, 0, 82)
+	rsDesc.Position = UDim2.fromOffset(16, 52)
+	rsDesc.BackgroundTransparency = 1
+	rsDesc.TextWrapped = true
+	rsDesc.Font = Enum.Font.GothamBold
+	rsDesc.TextSize = 13
+	rsDesc.TextColor3 = UITheme.Colors.White
+	rsDesc.Text =
+		"Mochila cheia em alto-mar? Com o Passe Mercador Portátil você vende todas as relíquias de qualquer lugar do oceano sem precisar voltar ao cais!\n\n(No Mercador do Porto de Solis a venda continua 100% grátis.)"
+	rsDesc.Parent = rsModal
+
+	UITheme.MakeGlossyButton(
+		rsModal,
+		"DESBLOQUEAR · 149 R$",
+		UITheme.Colors.GoldTop,
+		UITheme.Colors.GoldBot,
+		UDim2.fromOffset(204, 42),
+		UDim2.new(0, 18, 1, -56),
+		function()
+			rsModal.Visible = false
+			Remotes.Get("MonetizationAction"):FireServer("BuyPass", "RemoteSell")
+		end,
+		13
+	)
+
+	UITheme.MakeGlossyButton(
+		rsModal,
+		"Voltar",
+		UITheme.Colors.CardWarm,
+		UITheme.Colors.SurfaceWoodBot,
+		UDim2.fromOffset(116, 42),
+		UDim2.new(1, -134, 1, -56),
+		function()
+			rsModal.Visible = false
+		end,
+		13
+	)
 
 	-- Botão rápido ergonômico "⛵ Barco" Náutico Glossy (PC + Mobile)
 	local quickBoatBtn = Instance.new("TextButton")

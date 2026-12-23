@@ -9,7 +9,9 @@ local StateController = require(script.Controllers.StateController)
 local FeedbackController = require(script.Controllers.FeedbackController)
 local AnnouncementController = require(script.Controllers.AnnouncementController)
 local WeatherVisualController = require(script.Controllers.WeatherVisualController)
+local CutsceneController = require(script.Controllers.CutsceneController)
 local ExplorationVisualController = require(script.Controllers.ExplorationVisualController)
+local DivingController = require(script.Controllers.DivingController)
 local AreaEventVisualController = require(script.Controllers.AreaEventVisualController)
 local GalleryVisualController = require(script.Controllers.GalleryVisualController)
 local SalvageController = require(script.Controllers.SalvageController)
@@ -30,7 +32,9 @@ local CONTROLLERS: { ControllerModule } = {
 	FeedbackController,
 	AnnouncementController,
 	WeatherVisualController,
+	CutsceneController,
 	ExplorationVisualController,
+	DivingController,
 	AreaEventVisualController,
 	GalleryVisualController,
 	SalvageController,
@@ -44,6 +48,7 @@ Remotes.Init()
 HUDController.SetTradeToggleCallback(TradeController.Toggle)
 HUDController.SetSkillTreeToggleCallback(SkillTreeController.Toggle, SkillTreeController.Close)
 NudgeController.SetOpenSectionCallback(HUDController.OpenSection)
+SalvageController.SetRequireRemoteSellCallback(HUDController.OpenRemoteSellPrompt)
 
 for _, controller in ipairs(CONTROLLERS) do
 	controller.Init()
